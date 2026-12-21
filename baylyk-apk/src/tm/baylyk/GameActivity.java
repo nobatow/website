@@ -43,7 +43,7 @@ public class GameActivity extends Activity implements Game.Listener {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         buildScreen();
-        chooseJob();
+        chooseRegion();
     }
 
     @Override
@@ -119,17 +119,30 @@ public class GameActivity extends Activity implements Game.Listener {
 
     // ---- Start
 
+    private void chooseRegion() {
+        final String[] names = new String[Region.ALL.length];
+        for (int i = 0; i < names.length; i++) names[i] = Region.ALL[i].name;
+        new AlertDialog.Builder(this).setTitle("Путь к богатству: где играем?").setCancelable(false)
+                .setItems(names, new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface d, int which) {
+                        Region.current = Region.ALL[which];
+                        chooseJob();
+                    }
+                }).show();
+    }
+
     private void chooseJob() {
-        final String[] jobs = new String[Profession.ALL.length + 1];
-        for (int i = 0; i < Profession.ALL.length; i++) {
-            Profession p = Profession.ALL[i];
+        final Profession[] all = Region.current.jobs;
+        final String[] jobs = new String[all.length + 1];
+        for (int i = 0; i < all.length; i++) {
+            Profession p = all[i];
             jobs[i] = p.name + " — зарплата " + money(p.salary);
         }
         jobs[jobs.length - 1] = "Случайная профессия";
-        new AlertDialog.Builder(this).setTitle("Путь к богатству: ваша профессия").setCancelable(false)
+        new AlertDialog.Builder(this).setTitle(Region.current.name + ": ваша профессия").setCancelable(false)
                 .setItems(jobs, new DialogInterface.OnClickListener() {
                     public void onClick(DialogInterface d, int which) {
-                        chooseBots(which < Profession.ALL.length ? Profession.ALL[which] : Profession.ALL[new Random().nextInt(Profession.ALL.length)]);
+                        chooseBots(which < all.length ? all[which] : all[new Random().nextInt(all.length)]);
                     }
                 }).show();
     }
@@ -147,7 +160,7 @@ public class GameActivity extends Activity implements Game.Listener {
         Random rnd = new Random();
         game = new Game(rnd, this);
         game.players.add(new Player("Вы", false, COLORS[0], job));
-        for (int i = 0; i < botCount; i++) game.players.add(new Player(BOT_NAMES[i], true, COLORS[i + 1], Profession.ALL[rnd.nextInt(Profession.ALL.length)]));
+        for (int i = 0; i < botCount; i++) game.players.add(new Player(BOT_NAMES[i], true, COLORS[i + 1], Region.current.jobs[rnd.nextInt(Region.current.jobs.length)]));
         board.setGame(game);
         log.setText("");
         game.start();
@@ -238,7 +251,7 @@ public class GameActivity extends Activity implements Game.Listener {
                 .setPositiveButton("Новая игра", new DialogInterface.OnClickListener() {
                     public void onClick(DialogInterface d, int which) {
                         handler.removeCallbacksAndMessages(null);
-                        chooseJob();
+                        chooseRegion();
                     }
                 })
                 .setNegativeButton("Посмотреть поле", null).show();
@@ -258,7 +271,7 @@ public class GameActivity extends Activity implements Game.Listener {
         s.append("\n\nРАСХОДЫ\nНалоги: ").append(money(p.job.tax));
         if (!p.homePaid) s.append("\nИпотека за жильё: ").append(money(p.job.home));
         if (!p.carPaid) s.append("\nАвтокредит: ").append(money(p.job.car));
-        if (!p.cardPaid) s.append("\nКредитная карта: ").append(money(p.job.card));
+        if (!p.cardPaid) s.append("\n").append(Region.current.cardName).append(": ").append(money(p.job.card));
         s.append("\nПрочие расходы: ").append(money(p.job.other));
         if (p.children > 0) s.append("\nДети (").append(p.children).append("): ").append(money(p.children * p.job.child));
         if (p.loan > 0) s.append("\nКредит банка: ").append(money(p.loanPayment()));
@@ -271,8 +284,8 @@ public class GameActivity extends Activity implements Game.Listener {
         s.append("\n\nДОЛГИ");
         if (!p.homePaid) s.append("\nИпотека: ").append(money(p.job.homeDebt));
         if (!p.carPaid) s.append("\nАвтокредит: ").append(money(p.job.carDebt));
-        if (!p.cardPaid) s.append("\nКредитная карта: ").append(money(p.job.cardDebt));
-        if (p.loan > 0) s.append("\nКредит банка: ").append(money(p.loan)).append(" (12% годовых, платёж ").append(money(p.loanPayment())).append("/мес)");
+        if (!p.cardPaid) s.append("\n").append(Region.current.cardName).append(": ").append(money(p.job.cardDebt));
+        if (p.loan > 0) s.append("\nКредит банка: ").append(money(p.loan)).append(" (").append(Math.round(Region.current.loanRate * 100)).append("% годовых, платёж ").append(money(p.loanPayment())).append("/мес)");
 
         TextView statement = text(15, INK, false);
         statement.setText(s);
@@ -289,17 +302,17 @@ public class GameActivity extends Activity implements Game.Listener {
             note.setText("Кредиты и погашение долгов — в свой ход, до броска кубика.");
             box.addView(note, params(dp(12), ViewGroup.LayoutParams.WRAP_CONTENT));
         } else {
-            action(box, d, "Взять кредит " + money(1000), true, new Runnable() {
+            action(box, d, "Взять кредит " + money(Game.loanStep()), true, new Runnable() {
                 public void run() {
                     game.takeLoan(p);
                 }
             });
-            action(box, d, "Погасить кредит " + money(1000), p.loan >= 1000 && p.cash >= 1000, new Runnable() {
+            action(box, d, "Погасить кредит " + money(Math.min(Game.loanStep(), p.loan)), p.loan > 0 && p.cash >= Math.min(Game.loanStep(), p.loan), new Runnable() {
                 public void run() {
                     game.repayLoan(p);
                 }
             });
-            String[] names = {"ипотеку", "автокредит", "кредитную карту"};
+            String[] names = {"ипотеку", "автокредит", Region.current.cardName.toLowerCase()};
             for (int i = 0; i < 3; i++) {
                 final int which = i;
                 int debt = game.debt(p, i);

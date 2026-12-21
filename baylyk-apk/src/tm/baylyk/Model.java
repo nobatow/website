@@ -15,11 +15,19 @@ final class Model {
     }
 
     static String money(long v) {
-        return (v < 0 ? "−$" : "$") + NumberFormat.getIntegerInstance(Locale.US).format(Math.abs(v));
+        Region r = Region.current;
+        return (v < 0 ? "−" : "") + r.prefix + NumberFormat.getIntegerInstance(r.locale).format(Math.abs(v)) + r.suffix;
     }
 
     static String signed(long v) {
         return (v >= 0 ? "+" : "−") + money(Math.abs(v));
+    }
+
+    /** Rounds a scaled amount to 2 significant digits, so prices look like prices. */
+    static int nice(double v) {
+        if (Math.abs(v) < 100) return (int) Math.round(v);
+        double step = Math.pow(10, Math.floor(Math.log10(Math.abs(v))) - 1);
+        return (int) (Math.round(v / step) * step);
     }
 }
 
@@ -43,17 +51,82 @@ final class Profession {
         this.cardDebt = cardDebt;
     }
 
-    // Monthly US dollars, late 2026. Salaries: BLS medians, May 2025. Tax: federal, state and payroll together.
-    // Home: a 30-year mortgage at 7.15% (Freddie Mac, Dec 2026). Car: 60 months at 7.5%. Credit card: 22% APR, about 3% a month as the minimum.
-    static final Profession[] ALL = {
-            //            name            salary  tax  home  car  card other child savings homeDebt carDebt cardDebt
-            new Profession("Учитель",        5330, 1170, 1620, 500, 180, 1400, 350,  4000, 240000, 25000,  6000),
-            new Profession("Дальнобойщик",   4890, 1030, 1490, 700, 150, 1300, 350,  3000, 220000, 35000,  5000),
-            new Profession("Медсестра",      8130, 1950, 2030, 600, 210, 1800, 450,  6000, 300000, 30000,  7000),
-            new Profession("Инженер",        8680, 2260, 2570, 700, 240, 1900, 500, 10000, 380000, 35000,  8000),
-            new Profession("Программист",   11330, 3170, 3380, 800, 300, 2400, 550, 15000, 500000, 40000, 10000),
-            new Profession("Врач",          20350, 6510, 5400, 1200, 450, 3500, 650, 20000, 800000, 60000, 15000),
+}
+
+/**
+ * A country: its money, the jobs with their monthly numbers, the bank loan, and a scale for the cards.
+ * The cards are written in US dollars; scale turns them into this money at a level that fits these wages.
+ */
+final class Region {
+    final String name, intro, cardName;
+    final String prefix, suffix;
+    final Locale locale;
+    final double scale, loanRate, loanPay; // loanRate a year; loanPay a month, of the debt left
+    final Profession[] jobs;
+
+    Region(String name, String prefix, String suffix, Locale locale, double scale, double loanRate, int loanMonths, String cardName, String intro, Profession... jobs) {
+        this.name = name;
+        this.prefix = prefix;
+        this.suffix = suffix;
+        this.locale = locale;
+        this.scale = scale;
+        this.loanRate = loanRate;
+        double r = loanRate / 12;
+        this.loanPay = r / (1 - Math.pow(1 + r, -loanMonths));
+        this.cardName = cardName;
+        this.intro = intro;
+        this.jobs = jobs;
+    }
+
+    static final Region[] ALL = {
+            // Monthly US dollars, late 2026. Salaries: BLS medians, May 2025. Tax: federal, state and payroll together.
+            // Home: a 30-year mortgage at 7.15% (Freddie Mac, Dec 2026). Car: 60 months at 7.5%. Credit card: 22% APR, about 3% a month as the minimum.
+            new Region("США", "$", "", Locale.US, 1, 0.12, 24, "Кредитная карта",
+                    "США, конец 2026: зарплаты по данным BLS (май 2025), ипотека 7,15% (Freddie Mac), автокредит 7,5%, кредитная карта 22%, кредит банка 12% годовых.",
+                    //            name            salary  tax  home  car  card other child savings homeDebt carDebt cardDebt
+                    new Profession("Учитель",        5330, 1170, 1620, 500, 180, 1400, 350,  4000, 240000, 25000,  6000),
+                    new Profession("Дальнобойщик",   4890, 1030, 1490, 700, 150, 1300, 350,  3000, 220000, 35000,  5000),
+                    new Profession("Медсестра",      8130, 1950, 2030, 600, 210, 1800, 450,  6000, 300000, 30000,  7000),
+                    new Profession("Инженер",        8680, 2260, 2570, 700, 240, 1900, 500, 10000, 380000, 35000,  8000),
+                    new Profession("Программист",   11330, 3170, 3380, 800, 300, 2400, 550, 15000, 500000, 40000, 10000),
+                    new Profession("Врач",          20350, 6510, 5400, 1200, 450, 3500, 650, 20000, 800000, 60000, 15000)),
+            // Monthly roubles, late 2026. Wages: Rosstat and job sites. Income tax (НДФЛ) 13%.
+            // Home: a family mortgage at 6% for 30 years. Car: about 10% for 5 years. Card: about 5% of the debt a month.
+            new Region("Россия", "", " ₽", new Locale("ru"), 15, 0.22, 24, "Кредитная карта",
+                    "Россия, конец 2026: ключевая ставка ЦБ 14%, рыночная ипотека около 18%, у героев семейная ипотека 6%, автокредит около 10%, НДФЛ 13%. Кредит банка в игре 22% годовых (оценка).",
+                    new Profession("Учитель",        63100,  8200, 21000, 10600, 3000, 14000,  7000,  40000, 3500000,  500000,  60000),
+                    new Profession("Медсестра",      55000,  7150, 18000,     0, 2500, 22000,  7000,  30000, 3000000,       0,  50000),
+                    new Profession("Дальнобойщик",  110000, 14300, 27000, 21200, 4000, 33000,  9000,  60000, 4500000, 1000000,  80000),
+                    new Profession("Инженер",       100000, 13000, 30000, 15900, 4000, 27000,  9000,  80000, 5000000,  750000,  80000),
+                    new Profession("Врач",          122000, 15860, 36000, 15900, 5000, 36000, 10000, 100000, 6000000,  750000, 100000),
+                    new Profession("Программист",   145000, 18850, 42000, 21200, 5000, 42000, 11000, 150000, 7000000, 1000000, 100000)),
+            // Monthly manats. The lowest wage is 1410 TMT since 2025, wages rise about 10% a year, income tax 10%.
+            // Home: a state mortgage at 1% for 30 years. Car: about 10% for 5 years. Gadgets: 12 months by instalments.
+            new Region("Туркменистан", "", " TMT", new Locale("ru"), 0.45, 0.10, 36, "Рассрочка за технику",
+                    "Туркменистан: минимальная зарплата 1410 манат с 2025 года и рост около 10% в год, налог 10%, льготная ипотека 1% на 30 лет. Кредит банка в игре 10% годовых (оценка).",
+                    new Profession("Учитель",        2000, 200, 480,   0, 250,  800, 250,  4000, 150000,     0, 3000),
+                    new Profession("Медсестра",      1800, 180, 450,   0, 250,  750, 250,  3500, 140000,     0, 3000),
+                    new Profession("Водитель",       2800, 280, 480, 530, 250,  900, 250,  3000, 150000, 25000, 3000),
+                    new Profession("Врач",           3200, 320, 640, 340, 330, 1100, 300,  6000, 200000, 16000, 4000),
+                    new Profession("Инженер",        4000, 400, 800, 430, 330, 1300, 300,  8000, 250000, 20000, 4000),
+                    new Profession("Программист",    6000, 600, 970, 530, 500, 1800, 400, 12000, 300000, 25000, 6000)),
+            // Monthly euros, Germany as the example, late 2026. Gross wages from salary surveys; tax and social insurance about 35%.
+            // Home: about 4.1% (10-year fixed). Car: about 6% for 5 years. Overdraft (Dispo) on the account.
+            new Region("Европа (Германия)", "", " €", Locale.GERMANY, 0.9, 0.07, 36, "Овердрафт",
+                    "Европа (Германия), конец 2026: ипотека около 4,1% на 10 лет, налоги и соцвзносы около 35% зарплаты. Кредит банка в игре 7% годовых (оценка).",
+                    new Profession("Дальнобойщик",   3300, 1080,  850, 290,  90,  760, 250,  4000, 175000, 15000, 3000),
+                    new Profession("Медсестра",      3900, 1330, 1060, 290,  90,  850, 250,  6000, 220000, 15000, 3000),
+                    new Profession("Учитель",        4300, 1500, 1210, 390,  90,  760, 300,  8000, 250000, 20000, 3000),
+                    new Profession("Инженер",        5500, 2000, 1450, 480, 120,  900, 300, 15000, 300000, 25000, 4000),
+                    new Profession("Программист",    6000, 2250, 1690, 480, 120,  900, 300, 20000, 350000, 25000, 4000),
+                    new Profession("Врач",           7300, 2900, 1930, 580, 150, 1000, 350, 25000, 400000, 30000, 5000)),
     };
+
+    static Region current = ALL[0];
+
+    int amount(double dollars) {
+        return Model.nice(dollars * scale);
+    }
 }
 
 /** Something a player owns that brings money each month. */
@@ -96,21 +169,19 @@ final class Player {
         return sum;
     }
 
-    static final double LOAN_RATE = 0.12, LOAN_PAY = 0.0471; // a year; a month, of the debt left (a 2-year personal loan at 12%, Fed: 11.9%)
-
     int loanPayment() {
-        return loan == 0 ? 0 : (int) Math.ceil(loan * LOAN_PAY);
+        return paymentFor(loan);
     }
 
     /** After a payday: the part of the payment above the interest lowers the debt. */
     void amortize(int paid) {
         if (loan == 0) return;
-        loan -= Math.max(0, paid - (int) Math.round(loan * LOAN_RATE / 12));
-        if (loan < 100) loan = 0;
+        loan -= Math.max(0, paid - (int) Math.round(loan * Region.current.loanRate / 12));
+        if (loan < Region.current.amount(100)) loan = 0;
     }
 
     static int paymentFor(int loan) {
-        return (int) Math.ceil(loan * LOAN_PAY);
+        return loan == 0 ? 0 : (int) Math.ceil(loan * Region.current.loanPay);
     }
 
     int expenses() {
@@ -145,9 +216,29 @@ final class Card {
 
     int type;
     String title, text, kind, ticker;
-    int cost, down, cf, price, amount;
+    int cost, down, cf, price, amount, base; // base: the price in dollars, for the bots' rules on stocks
     double mult;
     boolean reverse;
+
+    /** This card in the money of a region. Stock prices scale by whole steps so they stay small round numbers. */
+    Card in(Region r) {
+        Card c = new Card();
+        c.type = type;
+        c.title = title;
+        c.text = text;
+        c.kind = kind;
+        c.ticker = ticker;
+        c.mult = mult;
+        c.reverse = reverse;
+        c.cost = r.amount(cost);
+        c.down = r.amount(down);
+        c.cf = r.amount(cf);
+        c.amount = r.amount(amount);
+        c.base = price;
+        c.price = type == STOCK ? (int) Math.max(1, Math.round(price * Math.max(1, Math.round(r.scale)))) : r.amount(price);
+        if (c.text != null) c.text = c.text.replace("+$" + cf, "+" + Model.money(c.cf)).replace("+$" + amount, "+" + Model.money(c.amount));
+        return c;
+    }
 
     static Card asset(String title, String kind, int cost, int down, int cf, String text) {
         Card c = new Card();
@@ -231,8 +322,9 @@ final class Deck {
     private final Random rnd;
     private int next;
 
-    Deck(List<Card> cards, Random rnd) {
-        this.cards = new ArrayList<Card>(cards);
+    Deck(List<Card> cards, Region region, Random rnd) {
+        this.cards = new ArrayList<Card>();
+        for (Card c : cards) this.cards.add(c.in(region));
         this.rnd = rnd;
         Collections.shuffle(this.cards, rnd);
     }

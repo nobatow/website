@@ -6,11 +6,11 @@ final class Bot {
     }
 
     static int cushion(Player p) {
-        return Math.max(1500, p.expenses());
+        return Math.max(Region.current.amount(1500), p.expenses());
     }
 
-    static boolean wantsBig(Player p) {
-        return p.cash >= 60000;
+    static boolean wantsBig(Game g, Player p) {
+        return p.cash >= Region.current.amount(60000);
     }
 
     static boolean wantsAsset(Player p, Card c) {
@@ -25,7 +25,7 @@ final class Bot {
     /** Shares to buy (above 0), to sell (below 0), or 0. */
     static int stockMove(Player p, Card c) {
         if (sellsStock(p, c)) return -p.shares(c.ticker);
-        if (c.price <= 10 && c.price > 1) {
+        if (c.base <= 10 && c.base > 1) {
             int budget = (int) ((p.cash - cushion(p)) * 0.4);
             int n = budget / c.price / 10 * 10;
             return Math.max(0, n);
@@ -35,7 +35,7 @@ final class Bot {
 
     static boolean sellsStock(Player p, Card c) {
         int[] h = p.stocks.get(c.ticker);
-        return h != null && h[0] > 0 && c.price >= 20 && (long) c.price * h[0] > h[1] * 1.3;
+        return h != null && h[0] > 0 && c.base >= 20 && (long) c.price * h[0] > h[1] * 1.3;
     }
 
     static boolean sellsAsset(Player p, Asset a, int price) {
@@ -49,7 +49,7 @@ final class Bot {
 
     /** After its turn: pay back loans and the dearest debts when cash allows. */
     static void tidy(Game g, Player p) {
-        while (p.loan >= 1000 && p.cash - 1000 > cushion(p) * 2) g.repayLoan(p);
+        while (p.loan > 0 && p.cash - Game.loanStep() > cushion(p) * 2 && g.repayLoan(p)) { }
         if (g.debt(p, Game.CARD) > 0 && p.cash - g.debt(p, Game.CARD) > cushion(p) * 3) g.payOff(p, Game.CARD);
         if (g.debt(p, Game.CAR) > 0 && p.cash - g.debt(p, Game.CAR) > cushion(p) * 3) g.payOff(p, Game.CAR);
     }

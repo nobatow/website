@@ -9,6 +9,7 @@ public class HumanSim {
     public static void main(String[] args) {
         int games = 500, asks = 0, finished = 0;
         for (int g = 0; g < games; g++) {
+            Region.current = Region.ALL[g % Region.ALL.length];
             final ArrayDeque<Runnable> queue = new ArrayDeque<Runnable>();
             final Random rnd = new Random(1000 + g), taps = new Random(g);
             final Game[] box = new Game[1];
@@ -32,9 +33,9 @@ public class HumanSim {
                 public void over(Player winner) { }
             });
             box[0] = game;
-            game.players.add(new Player("Вы", false, 0, Profession.ALL[g % Profession.ALL.length]));
-            game.players.add(new Player("Бот", true, 0, Profession.ALL[rnd.nextInt(Profession.ALL.length)]));
-            if (g % 2 == 0) game.players.add(new Player("Бот 2", true, 0, Profession.ALL[rnd.nextInt(Profession.ALL.length)]));
+            game.players.add(new Player("Вы", false, 0, Region.current.jobs[g % Region.current.jobs.length]));
+            game.players.add(new Player("Бот", true, 0, Region.current.jobs[rnd.nextInt(Region.current.jobs.length)]));
+            if (g % 2 == 0) game.players.add(new Player("Бот 2", true, 0, Region.current.jobs[rnd.nextInt(Region.current.jobs.length)]));
             game.start();
             int steps = 0;
             while (!queue.isEmpty() && !game.finished && steps < 300000) {

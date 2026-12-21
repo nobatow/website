@@ -6,8 +6,16 @@ import java.util.Random;
 /** Plays many games of bots only, on the JVM, to check that games end and nothing breaks. */
 public class Sim {
     public static void main(String[] args) {
+        for (Region r : Region.ALL) {
+            Region.current = r;
+            System.out.println(r.name + ":");
+            run();
+        }
+    }
+
+    static void run() {
         int games = 2000, longest = 0, sum = 0, unfinished = 0;
-        int[] wins = new int[Profession.ALL.length];
+        int[] wins = new int[Region.current.jobs.length];
         for (int g = 0; g < games; g++) {
             final ArrayDeque<Runnable> queue = new ArrayDeque<Runnable>();
             final Random rnd = new Random(g);
@@ -20,7 +28,7 @@ public class Sim {
                 public void over(Player winner) { }
             });
             int n = 2 + g % 2;
-            for (int i = 0; i < n; i++) game.players.add(new Player("Бот " + i, true, 0, Profession.ALL[rnd.nextInt(Profession.ALL.length)]));
+            for (int i = 0; i < n; i++) game.players.add(new Player("Бот " + i, true, 0, Region.current.jobs[rnd.nextInt(Region.current.jobs.length)]));
             game.start();
             int steps = 0;
             while (!queue.isEmpty() && !game.finished && steps < 200000) {
@@ -31,11 +39,11 @@ public class Sim {
                 unfinished++;
                 continue;
             }
-            for (int i = 0; i < Profession.ALL.length; i++) if (Profession.ALL[i] == game.winner.job) wins[i]++;
+            for (int i = 0; i < wins.length; i++) if (Region.current.jobs[i] == game.winner.job) wins[i]++;
             sum += game.round;
             longest = Math.max(longest, game.round);
         }
         System.out.println("games " + games + ", unfinished " + unfinished + ", average rounds " + (sum / Math.max(1, games - unfinished)) + ", longest " + longest);
-        for (int i = 0; i < wins.length; i++) System.out.println("  wins " + Profession.ALL[i].name + ": " + wins[i]);
+        for (int i = 0; i < wins.length; i++) System.out.println("  wins " + Region.current.jobs[i].name + ": " + wins[i]);
     }
 }

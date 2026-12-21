@@ -62,10 +62,11 @@ public final class Game {
     Game(Random rnd, Listener ui) {
         this.rnd = rnd;
         this.ui = ui;
-        small = new Deck(Cards.small(), rnd);
-        big = new Deck(Cards.big(), rnd);
-        market = new Deck(Cards.market(), rnd);
-        expense = new Deck(Cards.expenses(), rnd);
+        Region r = Region.current;
+        small = new Deck(Cards.small(), r, rnd);
+        big = new Deck(Cards.big(), r, rnd);
+        market = new Deck(Cards.market(), r, rnd);
+        expense = new Deck(Cards.expenses(), r, rnd);
     }
 
     Player current() {
@@ -79,7 +80,7 @@ public final class Game {
 
     void start() {
         ui.log("Цель: пассивный доход больше всех расходов. Тогда вы финансово свободны.");
-        ui.log("Цифры как в США в конце 2026: зарплаты по данным BLS, ипотека 7,15%, автокредит 7,5%, кредитка 22%, банковский кредит 12% годовых.");
+        ui.log(Region.current.intro);
         for (Player p : players) ui.log(p.name + " — " + p.job.name + ", поток " + signed(p.cashflow()) + " в месяц.");
         startTurn();
     }
@@ -181,10 +182,10 @@ public final class Game {
 
     private void chooseDeal(final Player p) {
         if (p.bot) {
-            deal(p, Bot.wantsBig(p) ? big.draw() : small.draw());
+            deal(p, Bot.wantsBig(this, p) ? big.draw() : small.draw());
             return;
         }
-        Ask a = ask("Возможность", "Какую сделку посмотреть?\n\nМелкие сделки: взнос до $40 000, акции.\nКрупные: взнос от $50 000 и большой доход.", "Мелкая", "Крупная");
+        Ask a = ask("Возможность", "Какую сделку посмотреть?\n\nМелкие сделки: взнос до " + money(Region.current.amount(40000)) + ", акции.\nКрупные: взнос от " + money(Region.current.amount(50000)) + " и большой доход.", "Мелкая", "Крупная");
         a.answer = new Answer() {
             public void done(int option, int number) {
                 deal(p, option == 0 ? small.draw() : big.draw());
@@ -220,7 +221,7 @@ public final class Game {
         String msg = c.text + "\n\nЦена: " + money(c.cost) + "\nПервый взнос: " + money(c.down)
                 + (c.cost > c.down ? "\nИпотека: " + money(c.cost - c.down) : "")
                 + "\nДоход: " + signed(c.cf) + " в месяц"
-                + (need > 0 ? "\n\nНе хватает " + money(need) + ". Банк даст кредит " + money(roundUp(need)) + " под 12% годовых (платёж " + money(Player.paymentFor(roundUp(need))) + " в месяц)." : "");
+                + (need > 0 ? "\n\nНе хватает " + money(need) + ". Банк даст кредит " + money(roundUp(need)) + " под " + Math.round(Region.current.loanRate * 100) + "% годовых (платёж " + money(Player.paymentFor(roundUp(need))) + " в месяц)." : "");
         Ask a = ask(c.title, msg, need > 0 ? "Кредит и купить" : "Купить", "Отказаться");
         a.answer = new Answer() {
             public void done(int option, int number) {
@@ -382,14 +383,14 @@ public final class Game {
 
     private void expense(Player p) {
         Card c = expense.draw();
-        int amount = c.amount + (p.job.salary / 20 / 100) * 100;
+        int amount = c.amount + Model.nice(p.job.salary / 20.0 / Region.current.amount(100)) * Region.current.amount(100);
         pay(p, amount);
         ui.log(p.name + ": траты — " + c.title.toLowerCase() + ", " + money(amount) + ".");
         done();
     }
 
     private void charity(final Player p) {
-        final int gift = Math.max(100, (p.income() / 10 / 100) * 100);
+        final int gift = Math.max(Region.current.amount(100), Model.nice(p.income() / 10.0));
         if (p.bot) {
             if (Bot.gives(p, gift)) give(p, gift);
             else ui.log(p.name + " не делает пожертвование.");
@@ -432,11 +433,17 @@ public final class Game {
 
     // ---- Money
 
-    static int roundUp(int need) {
-        return ((need + 999) / 1000) * 1000;
+    /** Bank loans come in steps of about $1000 in the money of the region. */
+    static int loanStep() {
+        return Region.current.amount(1000);
     }
 
-    /** Pays from cash; what is missing comes as a bank loan in steps of 1000, at 12% a year over about 2 years. */
+    static int roundUp(int need) {
+        int step = loanStep();
+        return ((need + step - 1) / step) * step;
+    }
+
+    /** Pays from cash; what is missing comes as a bank loan, in steps of loanStep(), at the region's rate. */
     void pay(Player p, int amount) {
         if (p.cash < amount) {
             int loan = roundUp(amount - p.cash);
@@ -448,18 +455,20 @@ public final class Game {
     }
 
     boolean takeLoan(Player p) {
-        p.loan += 1000;
-        p.cash += 1000;
-        ui.log(p.name + " берёт кредит " + money(1000) + ".");
+        int step = loanStep();
+        p.loan += step;
+        p.cash += step;
+        ui.log(p.name + " берёт кредит " + money(step) + ".");
         ui.changed();
         return true;
     }
 
     boolean repayLoan(Player p) {
-        if (p.loan < 1000 || p.cash < 1000) return false;
-        p.loan -= 1000;
-        p.cash -= 1000;
-        ui.log(p.name + " гасит кредит " + money(1000) + ".");
+        int step = Math.min(loanStep(), p.loan);
+        if (step == 0 || p.cash < step) return false;
+        p.loan -= step;
+        p.cash -= step;
+        ui.log(p.name + " гасит кредит " + money(step) + ".");
         ui.changed();
         return true;
     }
@@ -479,7 +488,7 @@ public final class Game {
         if (which == HOME) p.homePaid = true;
         else if (which == CAR) p.carPaid = true;
         else p.cardPaid = true;
-        ui.log(p.name + " гасит долг: " + new String[]{"ипотека", "автокредит", "кредитная карта"}[which] + ", " + money(d) + ".");
+        ui.log(p.name + " гасит долг: " + new String[]{"ипотека", "автокредит", Region.current.cardName.toLowerCase()}[which] + ", " + money(d) + ".");
         ui.changed();
         return true;
     }
