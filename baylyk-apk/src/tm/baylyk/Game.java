@@ -813,19 +813,53 @@ public final class Game {
 
     // ---- Turn end
 
+    // After a win the game can go on: for a bigger goal, or for a number of years.
+    int goal = 1;      // passive income must pass the costs this many times; 0: no such goal, only time
+    int endMonth;      // above 0: the game ends when the person has lived this many months
+    boolean extended;  // the game already went on once
+
+    boolean reached(Player o) {
+        return goal > 0 && o.passive() > (long) o.expenses() * goal;
+    }
+
+    /** Goes on after a win: with a new goal (times the costs), or for some more years. */
+    void extend(int newGoal, int years) {
+        extended = true;
+        finished = false;
+        winner = null;
+        goal = newGoal;
+        Player h = human();
+        if (years > 0 && h != null) endMonth = h.months + years * 12;
+        ui.log(newGoal > 1 ? "Игра продолжается. Новая цель: пассивный доход в " + newGoal + " раз больше расходов."
+                : "Игра продолжается ещё " + years + " лет. Потом посмотрим, кто богаче.");
+        ui.later(new Runnable() {
+            public void run() {
+                endTurn();
+            }
+        }, 300);
+    }
+
     private void done() {
         if (finished) return;
         Player p = current();
         if (p.bot) Bot.tidy(this, p);
         for (Player o : players) {
-            if (o.free()) {
+            if (reached(o)) {
                 finished = true;
                 winner = o;
                 ui.changed();
-                ui.log(o.name + " — финансовая свобода! Пассивный доход " + money(o.passive()) + " больше расходов " + money(o.expenses()) + ".");
+                ui.log(o.name + (goal > 1 ? " — цель ×" + goal + "! " : " — финансовая свобода! ") + "Пассивный доход " + money(o.passive()) + ", расходы " + money(o.expenses()) + ".");
                 ui.over(o);
                 return;
             }
+        }
+        Player h = human();
+        if (endMonth > 0 && h != null && h.months >= endMonth) {
+            finished = true;
+            ui.changed();
+            ui.log("Время вышло: прошло " + Model.period(h.months) + ".");
+            ui.over(null);
+            return;
         }
         ui.changed();
         ui.later(new Runnable() {

@@ -292,6 +292,14 @@ final class Player {
         return income() - expenses();
     }
 
+    /** What the player owns less what the player owes: cash, the equity of assets, stocks at their cost, less loans and debts. */
+    long worth() {
+        long w = cash - (long) loan - left[0] - left[1] - left[2];
+        for (Asset a : assets) w += a.cost - a.mortgage;
+        for (int[] h : stocks.values()) w += h[1];
+        return w;
+    }
+
     /** Free when the money that comes in by itself pays for all costs. */
     boolean free() {
         return passive() > expenses();

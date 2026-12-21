@@ -455,10 +455,19 @@ public class GameActivity extends Activity implements Game.Listener {
         flow.setText(signed(cf) + " / мес");
         flow.setTextColor(cf >= 0 ? GREEN : RED);
         flow.setBackground(ui.round(cf >= 0 ? GREEN_SOFT : RED_SOFT, 14, 0));
-        float share = expenses == 0 ? 1 : p.passive() / (float) expenses;
+        int target = game.goal > 1 ? expenses * game.goal : expenses;
+        float share = target == 0 ? 1 : p.passive() / (float) target;
         freedom.set(share, share >= 1 ? GREEN : ACCENT);
-        freedomText.setText(p.free() ? "🎉 Свобода: пассивный доход покрывает все расходы!"
-                : "До свободы: пассивный " + money(p.passive()) + " из " + money(expenses) + " (" + Math.min(99, Math.round(share * 100)) + "%)");
+        if (game.endMonth > 0) {
+            int leftMonths = Math.max(0, game.endMonth - p.months);
+            freedomText.setText("⏳ До конца игры: " + Model.period(leftMonths) + " · состояние " + money(p.worth()));
+            freedom.set(1 - leftMonths / 120f, ACCENT);
+        } else if (game.goal > 1) {
+            freedomText.setText("🎯 Цель ×" + game.goal + ": пассивный " + money(p.passive()) + " из " + money(target) + " (" + Math.min(99, Math.round(share * 100)) + "%)");
+        } else {
+            freedomText.setText(p.free() ? "🎉 Свобода: пассивный доход покрывает все расходы!"
+                    : "До свободы: пассивный " + money(p.passive()) + " из " + money(expenses) + " (" + Math.min(99, Math.round(share * 100)) + "%)");
+        }
 
         StringBuilder owe = new StringBuilder();
         if (p.loan > 0) owe.append("🏦 Кредит банка ").append(money(p.loan)).append(" (").append(money(p.loanPayment())).append("/мес)");
@@ -537,19 +546,57 @@ public class GameActivity extends Activity implements Game.Listener {
         d.show();
     }
 
-    public void over(Player winner) {
+    public void over(final Player winner) {
         ui.enable(roll, false);
-        forget();
         LinearLayout box = ui.column();
-        box.addView(ui.text(winner.bot ? "🏁" : "🏆", 40, INK, false));
-        box.addView(ui.text(winner.bot ? "Победил соперник" : "Победа!", 22, INK, true), ui.fill(6));
-        box.addView(ui.text(winner.bot
-                ? winner.name + " первым вышел к финансовой свободе за " + game.round + " раундов (" + Model.period(winner.months) + " жизни).\nВаш пассивный доход: " + money(game.human().passive()) + " из " + money(game.human().expenses()) + "."
-                : "Вы финансово свободны! Пассивный доход " + money(winner.passive()) + " больше всех расходов " + money(winner.expenses()) + ".\nРаундов: " + game.round + ", это " + Model.period(winner.months) + " жизни.", 15, SOFT, false), ui.fill(6));
         final Dialog d = ui.sheet(box, false);
-        addButton(box, "Новая игра", PRIMARY, 18, new Runnable() {
+        Player me = game.human();
+        if (winner == null) {
+            // The years ran out: who has the most.
+            forget();
+            box.addView(ui.text("⏳", 40, INK, false));
+            box.addView(ui.text("Время вышло", 22, INK, true), ui.fill(6));
+            box.addView(ui.text("Прошло " + Model.period(me.months) + ". Итог — чистое состояние: всё, что у вас есть, минус долги.", 15, SOFT, false), ui.fill(6));
+            List<Player> order = new ArrayList<Player>(game.players);
+            java.util.Collections.sort(order, new java.util.Comparator<Player>() {
+                public int compare(Player x, Player y) {
+                    return Long.compare(y.worth(), x.worth());
+                }
+            });
+            for (int i = 0; i < order.size(); i++) {
+                Player o = order.get(i);
+                box.addView(ui.line((i == 0 ? "🥇 " : i == 1 ? "🥈 " : "🥉 ") + o.name, money(o.worth()) + " · пассивный " + money(o.passive()), o.worth() >= 0 ? GREEN : RED, i == 0), ui.fill(4));
+            }
+        } else {
+            box.addView(ui.text(winner.bot ? "🏁" : "🏆", 40, INK, false));
+            String goalText = game.goal > 1 ? "цели ×" + game.goal : "финансовой свободы";
+            box.addView(ui.text(winner.bot ? "Победил соперник" : "Победа!", 22, INK, true), ui.fill(6));
+            box.addView(ui.text(winner.bot
+                    ? winner.name + " первым достиг " + goalText + " за " + game.round + " раундов (" + Model.period(winner.months) + " жизни).\nВаш пассивный доход: " + money(me.passive()) + " из " + money(me.expenses()) + "."
+                    : "Вы достигли " + goalText + "! Пассивный доход " + money(winner.passive()) + ", расходы " + money(winner.expenses()) + ".\nРаундов: " + game.round + ", это " + Model.period(winner.months) + " жизни.", 15, SOFT, false), ui.fill(6));
+            if (Real.on && !game.extended) {
+                // The hard mode may go on: a goal five times as big, or ten more years.
+                box.addView(ui.text("Продолжить?", 17, INK, true), ui.fill(16));
+                addButton(box, "🎯 Цель ×5: пассивный доход в 5 раз больше расходов", PRIMARY, 8, new Runnable() {
+                    public void run() {
+                        d.dismiss();
+                        game.extend(5, 0);
+                    }
+                });
+                addButton(box, "⏳ Ещё 10 лет, потом сравним состояние", SECONDARY, 8, new Runnable() {
+                    public void run() {
+                        d.dismiss();
+                        game.extend(0, 10);
+                    }
+                });
+            } else {
+                forget();
+            }
+        }
+        addButton(box, "Новая игра", winner == null || !Real.on || game.extended ? PRIMARY : SECONDARY, 16, new Runnable() {
             public void run() {
                 d.dismiss();
+                forget();
                 handler.removeCallbacksAndMessages(null);
                 chooseRegion();
             }

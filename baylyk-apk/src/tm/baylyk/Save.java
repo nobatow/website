@@ -19,7 +19,7 @@ final class Save {
         StringBuilder b = new StringBuilder(VERSION).append('\n');
         if (Real.on) line(b, "mode", "real"); // before the region: the decks are made from both
         line(b, "region", indexOf(Region.current));
-        line(b, "game", g.turn, g.round, g.lastDice);
+        line(b, "game", g.turn, g.round, g.lastDice, g.goal, g.endMonth, g.extended ? 1 : 0);
         for (Player p : g.players) {
             Profession j = p.job;
             if (jobIndex(j) < 0) line(b, "job", j.name, j.salary, j.tax, j.home, j.car, j.card, j.other, j.child, j.savings, j.homeDebt, j.carDebt, j.cardDebt);
@@ -55,7 +55,8 @@ final class Save {
                     Region.current = Region.ALL[Integer.parseInt(f[1])];
                     g = new Game(rnd, ui);
                 } else if (f[0].equals("game")) {
-                    head = new int[]{Integer.parseInt(f[1]), Integer.parseInt(f[2]), Integer.parseInt(f[3])};
+                    head = new int[]{Integer.parseInt(f[1]), Integer.parseInt(f[2]), Integer.parseInt(f[3]), 1, 0, 0};
+                    if (f.length > 6) for (int k = 0; k < 3; k++) head[3 + k] = Integer.parseInt(f[4 + k]);
                 } else if (f[0].equals("player")) {
                     int ji = Integer.parseInt(f[4]);
                     p = new Player(f[1], f[2].equals("1"), Integer.parseInt(f[3]), ji < 0 ? own : Region.current.jobs[ji]);
@@ -89,6 +90,9 @@ final class Save {
             g.turn = head[0];
             g.round = head[1];
             g.lastDice = head[2];
+            g.goal = head[3];
+            g.endMonth = head[4];
+            g.extended = head[5] == 1;
             return g;
         } catch (RuntimeException e) {
             return null; // a broken save: start a new game
