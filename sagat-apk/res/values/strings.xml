@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Sagat</string>
-    <string name="how_to">Widjeti goşmak üçin:\n\n1. Baş ekranyň boş ýerine barmagyňyzy basyp saklaň.\n2. «Widjetler» (Widgets) bölümini açyň.\n3. «Sagat» widjetini tapyp, baş ekrana süýräň.\n\nWidjete bassaňyz, telefonyňyzyň Sagat programmasy açylýar.</string>
+    <string name="add">Baş ekrana goşmak</string>
+    <string name="pin_asked">Telefon sorag görkezer: «Goş» (Add) düwmesine basyň.</string>
+    <string name="pin_unsupported">Bu telefon widjeti programmadan goşmaga rugsat bermeýär. Aşakdaky ýoly synap görüň.</string>
+    <string name="how_to">Ýa-da el bilen goşuň:\n\n1. Baş ekranda iki barmagyňyzy bir-birine tarap ýygnaň (Huawei) ýa-da boş ýere basyp saklaň.\n2. «Widjetler» (Widgets) bölümini açyň.\n3. «Sagat» widjetini tapyp, baş ekrana süýräň.\n\nWidjete bassaňyz, telefonyňyzyň Sagat programmasy açylýar.</string>
 </resources>
