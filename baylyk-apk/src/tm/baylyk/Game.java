@@ -61,6 +61,7 @@ public final class Game {
     final Random rnd;
     final Listener ui;
     private final Deck small, big, market, expense;
+    private Deck life;
 
     Game(Random rnd, Listener ui) {
         this.rnd = rnd;
@@ -79,6 +80,7 @@ public final class Game {
                 sales.add(x);
             }
             market = new Deck(sales, rnd);
+            life = new Deck(Real.life(), rnd);
         } else {
             small = new Deck(Cards.small(), r, rnd);
             big = new Deck(Cards.big(), r, rnd);
@@ -192,11 +194,13 @@ public final class Game {
                 child(p);
                 break;
             default:
-                layoff(p);
+                if (Real.on) life(p);
+                else layoff(p);
         }
     }
 
     private void payday(Player p) {
+        p.months++;
         int cf = p.cashflow(), loanPay = p.loanPayment();
         if (cf >= 0) p.cash += cf;
         else pay(p, -cf);
@@ -211,7 +215,7 @@ public final class Game {
             deal(p, Bot.wantsBig(this, p) ? big.draw() : small.draw());
             return;
         }
-        Ask a = ask("Возможность", "Какую сделку посмотреть?\n\nМелкие сделки: взнос до " + money(Region.current.amount(40000)) + ", акции.\nКрупные: взнос от " + money(Region.current.amount(50000)) + " и большой доход.", "Мелкая", "Крупная");
+        Ask a = ask("Возможность", (Real.on ? "Какую сделку посмотреть?\n\nМелкие: квартиры, гараж, участок, небольшой бизнес.\nКрупные: дорогое жильё, доходные дома и большой бизнес." : "Какую сделку посмотреть?\n\nМелкие сделки: взнос до " + money(Region.current.amount(40000)) + ", акции.\nКрупные: взнос от " + money(Region.current.amount(50000)) + " и большой доход."), "Мелкая", "Крупная");
         a.answer = new Answer() {
             public void done(int option, int number) {
                 deal(p, option == 0 ? small.draw() : big.draw());
@@ -229,7 +233,7 @@ public final class Game {
             for (Player o : players) {
                 int[] h = o.stocks.get(c.ticker);
                 if (h == null || h[0] == 0) continue;
-                h[0] = c.reverse ? h[0] / 2 : h[0] * 2;
+                h[0] = c.reverse ? h[0] / 2 : (int) Math.min(MAX_SHARES, h[0] * 2L);
                 ui.log(o.name + ": теперь " + h[0] + " акций «" + c.ticker + "».");
             }
             ui.log(c.title + ". " + c.text);
@@ -339,7 +343,9 @@ public final class Game {
             return;
         }
         final int held = p.shares(c.ticker), canBuy = p.cash / c.price;
-        String msg = c.text + "\n\nЦена: " + money(c.price) + " за акцию.\nУ вас " + held + " шт. Денег хватит на " + canBuy + " шт.\nАкции не дают дохода каждый месяц: на них зарабатывают, продав дороже.\n\nСколько штук?";
+        String msg = c.text + "\n\nЦена: " + money(c.price) + " за акцию.\nУ вас " + held + " шт. Денег хватит на " + canBuy + " шт."
+                + (Real.on ? (Real.dividend(c.ticker, 1000) > 0 ? "\nДивиденды: " + money(Real.dividend(c.ticker, 1000)) + " в месяц на 1000 акций." : "\nДивидендов нет: зарабатывают, продав дороже.")
+                : "\nАкции не дают дохода каждый месяц: на них зарабатывают, продав дороже.") + "\n\nСколько штук?";
         Ask a = held > 0 ? ask(c.title, msg, "Купить", "Продать", "Пропустить") : ask(c.title, msg, "Купить", "Пропустить");
         a.number = true;
         a.max = Math.max(canBuy, held);
@@ -354,7 +360,11 @@ public final class Game {
         ui.ask(a);
     }
 
+    static final int MAX_SHARES = 1000000;
+
     private void buyStock(Player p, Card c, int n) {
+        int[] held = p.stocks.get(c.ticker);
+        n = Math.min(n, MAX_SHARES - (held == null ? 0 : held[0]));
         if (n <= 0) return;
         p.cash -= n * c.price;
         int[] h = p.stocks.get(c.ticker);
@@ -371,8 +381,9 @@ public final class Game {
         int paid = h[0] == 0 ? 0 : (int) ((long) h[1] * n / h[0]);
         h[0] -= n;
         h[1] -= paid;
-        p.cash += n * c.price;
-        ui.log(p.name + " продаёт " + n + " акций «" + c.ticker + "» за " + money(n * c.price) + " (" + (n * c.price >= paid ? "прибыль " : "убыток ") + money(Math.abs(n * c.price - paid)) + ").");
+        long got = (long) n * c.price;
+        p.cash = (int) Math.min(Integer.MAX_VALUE / 2, p.cash + got); // a cap far above any real fortune, so the sum never wraps
+        ui.log(p.name + " продаёт " + n + " акций «" + c.ticker + "» за " + money(got) + " (" + (got >= paid ? "прибыль " : "убыток ") + money(Math.abs(got - paid)) + ").");
     }
 
     // ---- Market
@@ -390,7 +401,7 @@ public final class Game {
             for (Player o : players) {
                 for (Asset a : o.assets) {
                     if (a.kind.equals(c.kind)) {
-                        pay(o, c.amount);
+                        spend(o, c.amount, "🏚 " + c.title);
                         ui.log(o.name + " платит " + money(c.amount) + ".");
                         break;
                     }
@@ -445,10 +456,39 @@ public final class Game {
 
     private void expense(Player p) {
         Card c = expense.draw();
-        int amount = c.amount + Model.nice(p.job.salary / 20.0 / Region.current.amount(100)) * Region.current.amount(100);
-        pay(p, amount);
+        int amount = c.amount + Model.nice(p.salary() / 20.0 / Region.current.amount(100)) * Region.current.amount(100);
+        String where = spend(p, amount, "🧾 " + c.title);
         ui.log(p.name + ": траты — " + c.title.toLowerCase() + ", " + money(amount) + ".");
-        done();
+        tell(p, "🧾 Траты: " + c.title, "Деньги ушли на: " + c.title.toLowerCase() + ".\nСумма: " + money(amount) + "." + where);
+    }
+
+    /**
+     * Pays a cost that came by surprise and keeps it in the player's list of costs.
+     * Returns a line for the person: how much is left, and a bank loan if cash did not cover it.
+     */
+    String spend(Player p, int amount, String what) {
+        int loanBefore = p.loan;
+        pay(p, amount);
+        int took = p.loan - loanBefore;
+        p.spent.add(what + ": −" + money(amount) + (took > 0 ? " (кредит " + money(took) + ")" : ""));
+        while (p.spent.size() > 12) p.spent.remove(0);
+        return "\n\nОсталось наличных: " + money(p.cash) + "." + (took > 0 ? "\nНаличных не хватило: банк дал кредит " + money(took) + ", платёж " + money(Player.paymentFor(took)) + " в месяц." : "");
+    }
+
+    /** A sheet for the person with what happened; a bot just goes on. Ends the turn. */
+    private void tell(Player p, String title, String text) {
+        ui.changed();
+        if (p.bot) {
+            done();
+            return;
+        }
+        Ask a = ask(title, text, "Понятно");
+        a.answer = new Answer() {
+            public void done(int option, int number) {
+                Game.this.done();
+            }
+        };
+        ui.ask(a);
     }
 
     private void charity(final Player p) {
@@ -470,7 +510,7 @@ public final class Game {
     }
 
     private void give(Player p, int gift) {
-        pay(p, gift);
+        spend(p, gift, "❤️ Пожертвование");
         p.charity = 3;
         ui.log(p.name + " жертвует " + money(gift) + ": 3 хода с двумя кубиками.");
     }
@@ -485,12 +525,116 @@ public final class Game {
         done();
     }
 
+    /** The real mode: an event of life, told to the person in a sheet, and to the log for everyone. */
+    private void life(final Player p) {
+        Card c = life.draw();
+        String what;
+        switch (c.life) {
+            case Real.RAISE: {
+                int up = Math.min(Model.nice(p.salary() * 0.07), p.job.salary - p.raise); // at most twice the first salary
+                if (up <= 0) {
+                    what = "зарплата и так уже вдвое выше начальной, повышения нет";
+                    break;
+                }
+                p.raise += up;
+                what = "зарплата +" + money(up) + " в месяц";
+                break;
+            }
+            case Real.COURSES: {
+                int cost = Model.nice(p.salary() / 3.0), up = Math.max(0, Math.min(Model.nice(p.salary() * 0.05), p.job.salary - p.raise));
+                spend(p, cost, "📅 Курсы");
+                p.raise += up;
+                what = "учёба " + money(cost) + ", зарплата +" + money(up) + " в месяц";
+                break;
+            }
+            case Real.BONUS:
+                p.cash += p.salary();
+                what = "+" + money(p.salary());
+                break;
+            case Real.INFLATION: {
+                int up = Math.min(Model.nice(p.living() * 0.05), p.job.other - p.extra); // at most twice the first costs
+                p.extra += Math.max(0, up);
+                what = "расходы +" + money(up) + " в месяц";
+                break;
+            }
+            case Real.VACANCY: {
+                Asset best = null;
+                for (Asset a : p.assets) if (!a.kind.equals(Cards.BIZ) && !a.kind.equals(Cards.LAND) && (best == null || a.cost > best.cost)) best = a;
+                if (best == null) {
+                    what = "у вас нет сданного жилья, ничего не случилось";
+                    break;
+                }
+                int rent = Model.nice(best.cost * 0.005);
+                spend(p, rent, "📅 " + best.name + ": простой без аренды");
+                what = best.name + ": без аренды месяц, −" + money(rent);
+                break;
+            }
+            case Real.PROPERTY_TAX: {
+                long value = 0;
+                for (Asset a : p.assets) if (!a.kind.equals(Cards.BIZ)) value += a.cost;
+                if (value == 0) {
+                    what = "у вас нет недвижимости, платить нечего";
+                    break;
+                }
+                int tax = Model.nice(value * 0.003);
+                spend(p, tax, "📅 Налог на имущество");
+                what = "налог " + money(tax);
+                break;
+            }
+            case Real.REFINANCE: {
+                Real.Params rp = Real.params();
+                int saved = 0;
+                for (Asset a : p.assets) {
+                    if (a.mortgage <= 0) continue;
+                    boolean biz = a.kind.equals(Cards.BIZ);
+                    double rate = biz ? rp.bizRate : rp.mortRate;
+                    int years = biz ? 10 : rp.mortYears;
+                    int less = Real.pmt(a.mortgage, rate, years) - Real.pmt(a.mortgage, Math.max(0.005, rate - 0.01), years);
+                    a.cf += less;
+                    saved += less;
+                }
+                what = saved > 0 ? "платежи меньше на " + money(saved) + " в месяц" : "у вас нет кредитов на жильё и бизнес";
+                break;
+            }
+            case Real.ILLNESS: {
+                int cost = Model.nice(p.expenses() / 2.0);
+                spend(p, cost, "📅 Лечение");
+                what = "−" + money(cost);
+                break;
+            }
+            case Real.WEDDING: {
+                int cost = p.salary();
+                spend(p, cost, "📅 Свадьба родственника");
+                what = "−" + money(cost);
+                break;
+            }
+            default: {
+                int back = Model.nice(p.taxes() / 2.0);
+                p.cash += back;
+                what = "+" + money(back);
+            }
+        }
+        ui.log(p.name + ": " + c.title.toLowerCase() + " — " + what + ".");
+        ui.changed();
+        if (p.bot) {
+            done();
+            return;
+        }
+        Ask a = ask("📅 " + c.title, c.text + "\n\nИтог: " + what + ".", "Понятно");
+        a.answer = new Answer() {
+            public void done(int option, int number) {
+                Game.this.done();
+            }
+        };
+        ui.ask(a);
+    }
+
     private void layoff(Player p) {
         int amount = p.expenses();
-        pay(p, amount);
+        String where = spend(p, amount, "⚠️ Месяц без работы");
         p.skip = 2;
         ui.log(p.name + " теряет работу: платит расходы месяца " + money(amount) + " и пропускает 2 хода.");
-        done();
+        tell(p, "⚠️ Увольнение", "Вы потеряли работу. Месяц без зарплаты: все расходы месяца " + money(amount) + " — из своих денег. 2 хода вы ищете работу." + where);
     }
 
     // ---- Money

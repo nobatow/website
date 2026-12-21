@@ -32,7 +32,7 @@ public class Sim {
                 public void over(Player winner) { }
                 public void save() { }
             });
-            int n = 2 + g % 2;
+            int n = 1 + g % 3; // alone, with 1 or with 2 rivals
             for (int i = 0; i < n; i++) game.players.add(new Player("Бот " + i, true, 0, Region.current.jobs[rnd.nextInt(Region.current.jobs.length)]));
             game.start();
             int steps = 0;

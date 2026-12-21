@@ -52,12 +52,14 @@ final class BoardView extends View {
             int[] s = spot(i);
             int type = Game.BOARD[i];
             r.set(pad + s[0] * cell + gap, pad + s[1] * cell + gap, pad + (s[0] + 1) * cell - gap, pad + (s[1] + 1) * cell - gap);
-            fill.setColor(CELL_COLORS[type]);
+            boolean life = Real.on && type == Game.LAYOFF; // the real mode has life events there
+            fill.setColor(life ? 0xFF0E8C8C : CELL_COLORS[type]);
             canvas.drawRoundRect(r, dp(10), dp(10), fill);
             icon.setTextSize(cell * 0.30f);
-            canvas.drawText(CELL_ICONS[type], r.centerX(), r.top + cell * 0.40f, icon);
-            fit(Game.CELL_NAMES[type], r.width() - dp(4), dp(10));
-            canvas.drawText(Game.CELL_NAMES[type], r.centerX(), r.bottom - cell * 0.13f, text);
+            canvas.drawText(life ? "📅" : CELL_ICONS[type], r.centerX(), r.top + cell * 0.40f, icon);
+            String name = life ? "Жизнь" : Game.CELL_NAMES[type];
+            fit(name, r.width() - dp(4), dp(10));
+            canvas.drawText(name, r.centerX(), r.bottom - cell * 0.13f, text);
         }
 
         // The middle: a soft field with the round, whose turn, and the dice.
@@ -71,7 +73,7 @@ final class BoardView extends View {
         Player p = game.current();
         t.setColor(Ui.MUTED);
         t.setTextSize(dp(13));
-        canvas.drawText(Region.current.flag + "  " + (Real.on ? "реальный · " : "") + "раунд " + game.round, mx, top, t);
+        canvas.drawText(Region.current.flag + "  " + (Real.on ? "🔥 " : "") + "раунд " + game.round + " · " + Model.period(game.human() == null ? 0 : game.human().months), mx, top, t);
         t.setColor(p.color);
         t.setTextSize(dp(19));
         t.setTypeface(Typeface.DEFAULT_BOLD);

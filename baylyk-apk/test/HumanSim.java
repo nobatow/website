@@ -36,7 +36,7 @@ public class HumanSim {
             });
             box[0] = game;
             game.players.add(new Player("Вы", false, 0, Region.current.jobs[g % Region.current.jobs.length]));
-            game.players.add(new Player("Бот", true, 0, Region.current.jobs[rnd.nextInt(Region.current.jobs.length)]));
+            if (g % 3 != 0) game.players.add(new Player("Бот", true, 0, Region.current.jobs[rnd.nextInt(Region.current.jobs.length)]));
             if (g % 2 == 0) game.players.add(new Player("Бот 2", true, 0, Region.current.jobs[rnd.nextInt(Region.current.jobs.length)]));
             game.start();
             int steps = 0;

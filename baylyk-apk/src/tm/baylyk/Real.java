@@ -162,7 +162,7 @@ final class Real {
         list.add(business(p, "Торговые автоматы", 15000, 450, true, "Три автомата со снеками в офисах."));
         list.add(business(p, "Доля в ремонте телефонов", 25000, 700, true, "Знакомый мастер ищет партнёра."));
         list.add(business(p, "Химчистка ковров", 80000, 2200, true, "Фургон, оборудование и постоянные клиенты."));
-        for (Card c : Cards.small()) if (c.type == Card.STOCK || c.type == Card.SPLIT) list.add(c.in(Region.current));
+        list.addAll(stocks());
         return list;
     }
 
@@ -178,6 +178,63 @@ final class Real {
         list.add(business(p, "Доля в торговом центре", 100000, 900, false, "Небольшая доля, доход приходит каждый месяц."));
         list.add(business(p, "Мотель на 12 номеров", 2500000, 50000, true, "У трассы, рядом туристические места."));
         return list;
+    }
+
+    // Real-like stocks: each company has a usual price (in dollars, turned into this money) and a dividend a year.
+    static final String[] TICKERS = Cards.TICKERS;
+    static final double[] BASE = {120, 60, 45, 80, 35}, YIELD = {0, 0.03, 0.05, 0.02, 0.04};
+    static final double[] MOVES = {0.6, 0.75, 0.85, 0.95, 1.0, 1.05, 1.15, 1.3, 1.5};
+    static final String[] NEWS = {"Плохие новости: акции упали на 40%.", "Рынок паникует: −25%.", "Слабый отчёт: −15%.", "Небольшое снижение: −5%.", "Обычная цена.",
+            "Небольшой рост: +5%.", "Хороший отчёт: +15%.", "Сильный рост: +30%.", "Рекорд: +50% к обычной цене."};
+
+    static int basePrice(int i) {
+        return Math.max(1, Model.nice(BASE[i] * params().priceLevel));
+    }
+
+    /** The dividend a month on these shares, or 0. */
+    static int dividend(String ticker, int shares) {
+        for (int i = 0; i < TICKERS.length; i++) if (TICKERS[i].equals(ticker)) return (int) Math.round(shares * basePrice(i) * YIELD[i] / 12);
+        return 0;
+    }
+
+    static List<Card> stocks() {
+        List<Card> l = new ArrayList<Card>();
+        for (int k = 0; k < MOVES.length; k++) {
+            int i = k % TICKERS.length;
+            Card c = Card.stock(TICKERS[i], Math.max(1, Model.nice(basePrice(i) * MOVES[k])),
+                    NEWS[k] + (YIELD[i] > 0 ? " Дивиденды " + Math.round(YIELD[i] * 100) + "% в год от обычной цены." : " Дивидендов нет."));
+            c.base = (int) Math.round(MOVES[k] * 15); // the bots buy low (about 9) and sell high (20 and more), as with the normal cards
+            l.add(c);
+        }
+        for (int k = 0; k < 3; k++) {
+            int i = (k + 2) % TICKERS.length;
+            double m = new double[]{0.85, 1.0, 1.3}[k];
+            Card c = Card.stock(TICKERS[i], Math.max(1, Model.nice(basePrice(i) * m)), "Цена акций изменилась." + (YIELD[i] > 0 ? " Дивиденды " + Math.round(YIELD[i] * 100) + "% в год." : ""));
+            c.base = (int) Math.round(m * 15);
+            l.add(c);
+        }
+        l.add(Card.split(TICKERS[0], false));
+        return l;
+    }
+
+    // Life events of the real mode, on the cell where the normal mode has the layoff.
+    static final int RAISE = 0, BONUS = 1, INFLATION = 2, VACANCY = 3, PROPERTY_TAX = 4, REFINANCE = 5, ILLNESS = 6, COURSES = 7, WEDDING = 8, TAX_BACK = 9;
+
+    static List<Card> life() {
+        List<Card> l = new ArrayList<Card>();
+        l.add(Card.life(RAISE, "Повышение зарплаты", "Начальник оценил вашу работу: зарплата +7%. Налог тоже вырастет."));
+        l.add(Card.life(RAISE, "Новая должность", "Вас повысили: зарплата +7%."));
+        l.add(Card.life(BONUS, "Премия", "Годовая премия: одна месячная зарплата."));
+        l.add(Card.life(INFLATION, "Инфляция", "Цены в магазинах выросли: еда, связь и транспорт дорожают на 5% навсегда."));
+        l.add(Card.life(INFLATION, "Подорожала коммуналка", "Свет, газ и вода дорожают: прочие расходы +5% навсегда."));
+        l.add(Card.life(VACANCY, "Арендатор съехал", "Квартира месяц стоит пустая: нет аренды за месяц."));
+        l.add(Card.life(PROPERTY_TAX, "Налог на имущество", "Пришёл налог на недвижимость: 0,3% её стоимости."));
+        l.add(Card.life(REFINANCE, "Банк снизил ставку", "Рефинансирование: ставка по вашим кредитам на жильё и бизнес ниже на 1%. Платежи уменьшаются."));
+        l.add(Card.life(ILLNESS, "Болезнь", "Лечение и лекарства: половина месячных расходов."));
+        l.add(Card.life(COURSES, "Курсы повышения квалификации", "Учёба стоит треть зарплаты, но после неё зарплата +5%."));
+        l.add(Card.life(WEDDING, "Свадьба родственника", "Той, подарок и дорога: одна месячная зарплата."));
+        l.add(Card.life(TAX_BACK, "Возврат налога", "Налоговый вычет: вернули половину месячного налога."));
+        return l;
     }
 
     /** In the hard mode a buyer offers a share of what the asset cost, not a fixed sum. */

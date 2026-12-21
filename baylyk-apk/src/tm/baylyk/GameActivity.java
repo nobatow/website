@@ -33,7 +33,8 @@ public class GameActivity extends Activity implements Game.Listener {
     private Ui ui;
     private Game game;
     private BoardView board;
-    private TextView region, who, cash, flow, freedomText, log;
+    private TextView region, who, cash, flow, freedomText, log, debtText;
+    private LinearLayout debtRow;
     private Ui.Meter freedom;
     private LinearLayout rivals;
     private Button roll;
@@ -120,6 +121,22 @@ public class GameActivity extends Activity implements Game.Listener {
         me.addView(freedom, mp);
         freedomText = ui.text("", 13, SOFT, false);
         me.addView(freedomText, ui.fill(6));
+
+        // Debts in sight, with a button to pay them right here.
+        debtRow = ui.row();
+        debtRow.setBackground(ui.round(RED_SOFT, 14, 0));
+        debtRow.setPadding(ui.dp(12), ui.dp(6), ui.dp(6), ui.dp(6));
+        debtText = ui.text("", 13, INK, false);
+        debtRow.addView(debtText, ui.weight(1, ViewGroup.LayoutParams.WRAP_CONTENT));
+        Button pay = ui.button("Погасить", PRIMARY);
+        pay.setTextSize(13);
+        pay.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                showDebts();
+            }
+        });
+        debtRow.addView(pay, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ui.dp(36)));
+        me.addView(debtRow, ui.fill(10));
         root.addView(me, ui.fill(10));
 
         LinearLayout buttons = ui.row();
@@ -188,7 +205,7 @@ public class GameActivity extends Activity implements Game.Listener {
         LinearLayout box = ui.column();
         box.addView(ui.text("▶️", 34, INK, false));
         box.addView(ui.text("Продолжить игру?", 20, INK, true), ui.fill(6));
-        box.addView(ui.text(Region.current.flag + " " + Region.current.name + " · раунд " + saved.round + "\nВы — " + me.job.name.toLowerCase()
+        box.addView(ui.text(Region.current.flag + " " + Region.current.name + (Real.on ? " · 🔥 реальный" : "") + " · раунд " + saved.round + " · " + Model.period(me.months) + "\nВы — " + me.job.name.toLowerCase()
                 + ". Наличные " + money(me.cash) + ", пассивный доход " + money(me.passive()) + " из " + money(me.expenses()) + ".", 15, SOFT, false), ui.fill(6));
         final Dialog d = ui.sheet(box, false);
         addButton(box, "Продолжить", PRIMARY, 18, new Runnable() {
@@ -347,6 +364,12 @@ public class GameActivity extends Activity implements Game.Listener {
         LinearLayout box = ui.column();
         box.addView(ui.text("Сколько соперников?", 20, INK, true));
         final Dialog d = ui.sheet(box, false);
+        option(box, "🧍", "Без ботов", "играете один: за сколько лет вы станете свободны?", new Runnable() {
+            public void run() {
+                d.dismiss();
+                start(job, 0);
+            }
+        });
         option(box, "🤖", "1 бот", "быстрая игра вдвоём", new Runnable() {
             public void run() {
                 d.dismiss();
@@ -434,6 +457,16 @@ public class GameActivity extends Activity implements Game.Listener {
         freedomText.setText(p.free() ? "🎉 Свобода: пассивный доход покрывает все расходы!"
                 : "До свободы: пассивный " + money(p.passive()) + " из " + money(expenses) + " (" + Math.min(99, Math.round(share * 100)) + "%)");
 
+        StringBuilder owe = new StringBuilder();
+        if (p.loan > 0) owe.append("🏦 Кредит банка ").append(money(p.loan)).append(" (").append(money(p.loanPayment())).append("/мес)");
+        String[] short_ = {"ипотека", "авто", Region.current.cardName.toLowerCase()};
+        for (int i = 0; i < 3; i++) {
+            int d = game.debt(p, i);
+            if (d > 0) owe.append(owe.length() > 0 ? "\n" : "").append(i == 0 ? "🏠 " : i == 1 ? "🚗 " : "💳 ").append(short_[i]).append(" ").append(money(d));
+        }
+        debtRow.setVisibility(owe.length() > 0 ? View.VISIBLE : View.GONE);
+        debtText.setText(owe);
+
         rivals.removeAllViews();
         for (Player o : game.players) {
             if (!o.bot) continue;
@@ -493,8 +526,8 @@ public class GameActivity extends Activity implements Game.Listener {
         box.addView(ui.text(winner.bot ? "🏁" : "🏆", 40, INK, false));
         box.addView(ui.text(winner.bot ? "Победил соперник" : "Победа!", 22, INK, true), ui.fill(6));
         box.addView(ui.text(winner.bot
-                ? winner.name + " первым вышел к финансовой свободе за " + game.round + " раундов.\nВаш пассивный доход: " + money(game.human().passive()) + " из " + money(game.human().expenses()) + "."
-                : "Вы финансово свободны! Пассивный доход " + money(winner.passive()) + " больше всех расходов " + money(winner.expenses()) + ".\nРаундов: " + game.round + ".", 15, SOFT, false), ui.fill(6));
+                ? winner.name + " первым вышел к финансовой свободе за " + game.round + " раундов (" + Model.period(winner.months) + " жизни).\nВаш пассивный доход: " + money(game.human().passive()) + " из " + money(game.human().expenses()) + "."
+                : "Вы финансово свободны! Пассивный доход " + money(winner.passive()) + " больше всех расходов " + money(winner.expenses()) + ".\nРаундов: " + game.round + ", это " + Model.period(winner.months) + " жизни.", 15, SOFT, false), ui.fill(6));
         final Dialog d = ui.sheet(box, false);
         addButton(box, "Новая игра", PRIMARY, 18, new Runnable() {
             public void run() {
@@ -525,7 +558,7 @@ public class GameActivity extends Activity implements Game.Listener {
     private void fillFinances(final LinearLayout content) {
         content.removeAllViews();
         final Player p = game.human();
-        final boolean myTurn = game.waitingRoll && game.current() == p && !game.finished;
+        final boolean myTurn = !game.finished; // debts and the bank work at any moment of the game
         int cf = p.cashflow(), expenses = p.expenses();
 
         // Summary
@@ -549,18 +582,21 @@ public class GameActivity extends Activity implements Game.Listener {
 
         // Income
         LinearLayout in = section(content, "Доходы");
-        in.addView(ui.line("Зарплата", money(p.job.salary), INK, false));
+        in.addView(ui.line("Зарплата", money(p.salary()), INK, false));
+        if (p.raise > 0) in.addView(ui.text("из них повышение +" + money(p.raise), 12, MUTED, false));
         in.addView(ui.line("Пассивный доход", money(p.passive()), GREEN, false));
+        if (p.dividends() > 0) in.addView(ui.text("из них дивиденды " + money(p.dividends()), 12, MUTED, false));
         in.addView(ui.divider());
         in.addView(ui.line("Всего", money(p.income()), INK, true));
 
         // Costs
         LinearLayout out = section(content, "Расходы");
-        out.addView(ui.line("Налоги", money(p.job.tax), INK, false));
+        out.addView(ui.line("Налоги", money(p.taxes()), INK, false));
         if (!p.homePaid && p.job.home > 0) out.addView(ui.line("Ипотека за жильё", money(p.job.home), INK, false));
         if (!p.carPaid && p.job.car > 0) out.addView(ui.line("Автокредит", money(p.job.car), INK, false));
         if (!p.cardPaid && p.job.card > 0) out.addView(ui.line(Region.current.cardName, money(p.job.card), INK, false));
-        out.addView(ui.line("Еда, связь, транспорт", money(p.job.other), INK, false));
+        out.addView(ui.line("Еда, связь, транспорт", money(p.living()), INK, false));
+        if (p.extra > 0) out.addView(ui.text("из них инфляция +" + money(p.extra), 12, MUTED, false));
         if (p.children > 0) out.addView(ui.line("Дети (" + p.children + ")", money(p.children * p.job.child), INK, false));
         if (p.loan > 0) out.addView(ui.line("Кредит банка", money(p.loanPayment()), RED, false));
         out.addView(ui.divider());
@@ -577,12 +613,20 @@ public class GameActivity extends Activity implements Game.Listener {
         for (String t : p.stocks.keySet()) {
             if (p.shares(t) == 0) continue;
             own.addView(ui.line("Акции «" + t + "»", p.shares(t) + " шт.", INK, false));
-            own.addView(ui.text("Куплены за " + money(p.stocks.get(t)[1]) + " · дохода не дают, зарабатывают при продаже", 12, MUTED, false));
+            own.addView(ui.text("Куплены за " + money(p.stocks.get(t)[1]) + (Real.dividend(t, p.shares(t)) > 0 && Real.on ? " · дивиденды " + money(Real.dividend(t, p.shares(t))) + "/мес" : " · дохода не дают, зарабатывают при продаже"), 12, MUTED, false));
+        }
+
+        // Where the money went: the last costs that came by surprise
+        LinearLayout gone = section(content, "Куда ушли деньги");
+        if (p.spent.isEmpty()) gone.addView(ui.text("Неожиданных трат пока не было.", 14, SOFT, false));
+        for (int i = p.spent.size() - 1; i >= 0; i--) {
+            String sp = p.spent.get(i);
+            int cut = sp.lastIndexOf(": −");
+            gone.addView(cut > 0 ? ui.line(sp.substring(0, cut), sp.substring(cut + 2), RED, false) : ui.text(sp, 14, INK, false));
         }
 
         // What you owe
         LinearLayout debts = section(content, "Долги");
-        if (!myTurn) debts.addView(ui.text("Гасить долги и брать кредит можно в свой ход, до броска кубика.", 13, MUTED, false));
         String[] names = {"Ипотека за жильё", "Автокредит", Region.current.cardName};
         int[] monthly = {p.job.home, p.job.car, p.job.card};
         boolean any = false;
@@ -683,6 +727,75 @@ public class GameActivity extends Activity implements Game.Listener {
         LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(48));
         rp.topMargin = ui.dp(20);
         content.addView(restart, rp);
+    }
+
+    /** All debts in one sheet, each with its own button; the bank loan can be paid in full or in part. */
+    private void showDebts() {
+        if (game == null) return;
+        final Player p = game.human();
+        LinearLayout box = ui.column();
+        box.addView(ui.text("Погасить долги", 20, INK, true));
+        box.addView(ui.text("Наличные: " + money(p.cash) + ". Погашенный долг больше не стоит денег каждый месяц.", 14, SOFT, false), ui.fill(4));
+        final Dialog d = ui.sheet(box, true);
+        final Runnable again = new Runnable() {
+            public void run() {
+                save();
+                changed();
+                d.dismiss();
+                showDebts();
+            }
+        };
+        if (p.loan > 0) {
+            box.addView(ui.text("🏦 Кредит банка: " + money(p.loan) + "\nплатёж " + money(p.loanPayment()) + " в месяц, " + Math.round(Region.current.loanRate * 100) + "% годовых", 15, INK, true), ui.fill(16));
+            final int part = Math.min(p.loan, p.cash);
+            if (p.cash >= p.loan) {
+                addButton(box, "Погасить весь кредит", PRIMARY, 8, new Runnable() {
+                    public void run() {
+                        game.repayLoan(p, p.loan);
+                        again.run();
+                    }
+                });
+            } else if (part > 0) {
+                addButton(box, "Погасить сколько хватит: " + money(part), PRIMARY, 8, new Runnable() {
+                    public void run() {
+                        game.repayLoan(p, part);
+                        again.run();
+                    }
+                });
+            } else {
+                box.addView(ui.text("Нет наличных, чтобы гасить.", 13, MUTED, false), ui.fill(6));
+            }
+            if (part > Game.loanStep()) {
+                addButton(box, "Погасить " + money(Game.loanStep()), SECONDARY, 8, new Runnable() {
+                    public void run() {
+                        game.repayLoan(p, Game.loanStep());
+                        again.run();
+                    }
+                });
+            }
+        }
+        String[] names = {"🏠 Ипотека за жильё", "🚗 Автокредит", "💳 " + Region.current.cardName};
+        int[] monthly = {p.job.home, p.job.car, p.job.card};
+        for (int i = 0; i < 3; i++) {
+            final int which = i;
+            int debt = game.debt(p, i);
+            if (debt == 0) continue;
+            box.addView(ui.text(names[i] + ": " + money(debt) + "\nплатёж " + money(monthly[i]) + " в месяц", 15, INK, true), ui.fill(16));
+            Button b = addButton(box, p.cash >= debt ? "Погасить " + money(debt) : "Не хватает " + money(debt - p.cash), p.cash >= debt ? PRIMARY : SECONDARY, 8, new Runnable() {
+                public void run() {
+                    game.payOff(p, which);
+                    again.run();
+                }
+            });
+            ui.enable(b, p.cash >= debt);
+        }
+        if (p.loan == 0 && game.debt(p, 0) + game.debt(p, 1) + game.debt(p, 2) == 0) box.addView(ui.text("Долгов нет 👍", 15, GREEN, true), ui.fill(16));
+        addButton(box, "Закрыть", SECONDARY, 20, new Runnable() {
+            public void run() {
+                d.dismiss();
+            }
+        });
+        d.show();
     }
 
     private LinearLayout section(LinearLayout content, String title) {

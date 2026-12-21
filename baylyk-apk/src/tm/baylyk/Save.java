@@ -24,8 +24,9 @@ final class Save {
             Profession j = p.job;
             if (jobIndex(j) < 0) line(b, "job", j.name, j.salary, j.tax, j.home, j.car, j.card, j.other, j.child, j.savings, j.homeDebt, j.carDebt, j.cardDebt);
             line(b, "player", p.name, p.bot ? 1 : 0, p.color, jobIndex(p.job), p.cash, p.children, p.loan, p.pos, p.skip, p.charity,
-                    p.homePaid ? 1 : 0, p.carPaid ? 1 : 0, p.cardPaid ? 1 : 0);
+                    p.homePaid ? 1 : 0, p.carPaid ? 1 : 0, p.cardPaid ? 1 : 0, p.raise, p.extra, p.months);
             for (Asset a : p.assets) line(b, "asset", a.name, a.kind, a.cost, a.down, a.mortgage, a.cf);
+            for (String sp : p.spent) line(b, "spent", sp);
             for (Map.Entry<String, int[]> e : p.stocks.entrySet()) if (e.getValue()[0] > 0) line(b, "stock", e.getKey(), e.getValue()[0], e.getValue()[1]);
         }
         for (String l : log) line(b, "log", l);
@@ -69,16 +70,23 @@ final class Save {
                     p.homePaid = f[11].equals("1");
                     p.carPaid = f[12].equals("1");
                     p.cardPaid = f[13].equals("1");
+                    if (f.length > 15) {
+                        p.raise = Integer.parseInt(f[14]);
+                        p.extra = Integer.parseInt(f[15]);
+                    }
+                    if (f.length > 16) p.months = Integer.parseInt(f[16]);
                     g.players.add(p);
                 } else if (f[0].equals("asset")) {
                     p.assets.add(new Asset(f[1], f[2], Integer.parseInt(f[3]), Integer.parseInt(f[4]), Integer.parseInt(f[5]), Integer.parseInt(f[6])));
+                } else if (f[0].equals("spent")) {
+                    p.spent.add(f[1]);
                 } else if (f[0].equals("stock")) {
                     p.stocks.put(f[1], new int[]{Integer.parseInt(f[2]), Integer.parseInt(f[3])});
                 } else if (f[0].equals("log")) {
                     log.add(f[1]);
                 }
             }
-            if (g == null || head == null || g.players.size() < 2 || head[0] >= g.players.size()) return null;
+            if (g == null || head == null || g.players.isEmpty() || head[0] >= g.players.size()) return null;
             g.turn = head[0];
             g.round = head[1];
             g.lastDice = head[2];

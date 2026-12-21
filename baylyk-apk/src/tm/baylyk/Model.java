@@ -19,6 +19,14 @@ final class Model {
         return (v < 0 ? "−" : "") + r.prefix + NumberFormat.getIntegerInstance(r.locale).format(Math.abs(v)) + r.suffix;
     }
 
+    /** Months as years and months, in Russian: "2 года 3 мес." */
+    static String period(int months) {
+        int y = months / 12, m = months % 12;
+        String years = y % 10 == 1 && y % 100 != 11 ? "год" : y % 10 >= 2 && y % 10 <= 4 && (y % 100 < 10 || y % 100 >= 20) ? "года" : "лет";
+        if (y == 0) return m + " мес.";
+        return y + " " + years + (m > 0 ? " " + m + " мес." : "");
+    }
+
     static String signed(long v) {
         return (v >= 0 ? "+" : "−") + money(Math.abs(v));
     }
@@ -189,6 +197,9 @@ final class Player {
     final int color;
     final Profession job;
     int cash, children, loan, pos, skip, charity;
+    int raise, extra; // the real mode: a raise on the salary, and costs added by inflation
+    int months; // paydays so far: each is a month of the player's life
+    final List<String> spent = new ArrayList<String>(); // the last costs that came by surprise, newest last
     boolean homePaid, carPaid, cardPaid;
     final List<Asset> assets = new ArrayList<Asset>();
     final Map<String, int[]> stocks = new HashMap<String, int[]>(); // ticker: {shares, total paid}
@@ -204,6 +215,13 @@ final class Player {
     int passive() {
         int sum = 0;
         for (Asset a : assets) sum += a.cf;
+        if (Real.on) for (Map.Entry<String, int[]> e : stocks.entrySet()) sum += Real.dividend(e.getKey(), e.getValue()[0]);
+        return sum;
+    }
+
+    int dividends() {
+        int sum = 0;
+        if (Real.on) for (Map.Entry<String, int[]> e : stocks.entrySet()) sum += Real.dividend(e.getKey(), e.getValue()[0]);
         return sum;
     }
 
@@ -222,12 +240,25 @@ final class Player {
         return loan == 0 ? 0 : (int) Math.ceil(loan * Region.current.loanPay);
     }
 
+    int salary() {
+        return job.salary + raise;
+    }
+
+    /** Tax grows with a raise, at the job's own rate. */
+    int taxes() {
+        return job.tax + (job.salary == 0 ? 0 : (int) Math.round(raise * (double) job.tax / job.salary));
+    }
+
+    int living() {
+        return job.other + extra;
+    }
+
     int expenses() {
-        return job.tax + (homePaid ? 0 : job.home) + (carPaid ? 0 : job.car) + (cardPaid ? 0 : job.card) + job.other + children * job.child + loanPayment();
+        return taxes() + (homePaid ? 0 : job.home) + (carPaid ? 0 : job.car) + (cardPaid ? 0 : job.card) + living() + children * job.child + loanPayment();
     }
 
     int income() {
-        return job.salary + passive();
+        return salary() + passive();
     }
 
     int cashflow() {
@@ -250,7 +281,17 @@ final class Player {
 }
 
 final class Card {
-    static final int ASSET = 0, STOCK = 1, SPLIT = 2, SELL = 3, BONUS = 4, DAMAGE = 5, EXPENSE = 6;
+    static final int ASSET = 0, STOCK = 1, SPLIT = 2, SELL = 3, BONUS = 4, DAMAGE = 5, EXPENSE = 6, LIFE = 7;
+    int life; // which life event, for LIFE cards
+
+    static Card life(int code, String title, String text) {
+        Card c = new Card();
+        c.type = LIFE;
+        c.life = code;
+        c.title = title;
+        c.text = text;
+        return c;
+    }
 
     int type;
     String title, text, kind, ticker;
