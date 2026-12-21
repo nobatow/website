@@ -1,0 +1,46 @@
+package tm.baylyk;
+
+import java.util.ArrayDeque;
+import java.util.Random;
+
+/** Games with 1 "person" who taps random buttons, to run every dialog path of the rules. */
+public class HumanSim {
+    public static void main(String[] args) {
+        int games = 500, asks = 0, finished = 0;
+        for (int g = 0; g < games; g++) {
+            final ArrayDeque<Runnable> queue = new ArrayDeque<Runnable>();
+            final Random rnd = new Random(1000 + g), taps = new Random(g);
+            final Game[] box = new Game[1];
+            final int[] count = new int[1];
+            Game game = new Game(rnd, new Game.Listener() {
+                public void log(String line) { }
+                public void changed() { box[0].human().expenses(); }
+                public void later(Runnable r, long ms) { queue.add(r); }
+                public void ask(final Game.Ask a) {
+                    count[0]++;
+                    if (a.options == null || a.options.length == 0 || a.message == null) throw new IllegalStateException("empty ask");
+                    queue.add(new Runnable() { public void run() { a.answer.done(taps.nextInt(a.options.length), a.number ? taps.nextInt(a.max + 1) : 0); } });
+                }
+                public void waitForRoll() {
+                    Player p = box[0].human();
+                    if (taps.nextInt(4) == 0) box[0].takeLoan(p);
+                    if (taps.nextInt(3) == 0) box[0].repayLoan(p);
+                    box[0].payOff(p, taps.nextInt(3));
+                    queue.add(new Runnable() { public void run() { box[0].roll(); } });
+                }
+                public void over(Player winner) { }
+            });
+            box[0] = game;
+            game.players.add(new Player("Вы", false, 0, Profession.ALL[g % Profession.ALL.length]));
+            game.players.add(new Player("Бот", true, 0, Profession.ALL[rnd.nextInt(Profession.ALL.length)]));
+            if (g % 2 == 0) game.players.add(new Player("Бот 2", true, 0, Profession.ALL[rnd.nextInt(Profession.ALL.length)]));
+            game.start();
+            int steps = 0;
+            while (!queue.isEmpty() && !game.finished && steps < 300000) { queue.poll().run(); steps++; }
+            if (game.finished) finished++;
+            asks += count[0];
+            for (Player p : game.players) if (p.cash < 0) throw new IllegalStateException("negative cash " + p.cash);
+        }
+        System.out.println("games " + games + ", finished " + finished + ", dialogs answered " + asks);
+    }
+}

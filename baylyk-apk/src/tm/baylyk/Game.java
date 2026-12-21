@@ -1,0 +1,536 @@
+package tm.baylyk;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Random;
+
+import static tm.baylyk.Model.money;
+import static tm.baylyk.Model.signed;
+
+/**
+ * The rules. Each step that waits for someone (a dice animation, a person's answer) goes on
+ * through a callback, so the screen never blocks. Bots answer at once through {@link Bot}.
+ */
+public final class Game {
+    public interface Listener {
+        void log(String line);
+
+        void changed();
+
+        void later(Runnable r, long ms);
+
+        void ask(Ask a);
+
+        void waitForRoll();
+
+        void over(Player winner);
+    }
+
+    public interface Answer {
+        void done(int option, int number);
+    }
+
+    /** A question to the person: a text, buttons, and maybe a number to type. */
+    public static final class Ask {
+        public String title, message;
+        public String[] options;
+        public boolean number;
+        public int max, value;
+        public Answer answer;
+    }
+
+    interface Step<T> {
+        void run(T item, Runnable next);
+    }
+
+    public static final int PAYDAY = 0, DEAL = 1, MARKET = 2, EXPENSE = 3, CHARITY = 4, CHILD = 5, LAYOFF = 6;
+    public static final int[] BOARD = {
+            PAYDAY, DEAL, EXPENSE, DEAL, CHARITY, DEAL, MARKET, DEAL,
+            PAYDAY, DEAL, EXPENSE, DEAL, CHILD, DEAL, MARKET, DEAL,
+            PAYDAY, DEAL, EXPENSE, DEAL, LAYOFF, DEAL, MARKET, DEAL};
+    public static final String[] CELL_NAMES = {"Зарплата", "Сделка", "Рынок", "Траты", "Добро", "Ребёнок", "Увольн."};
+    public static final long STEP_MS = 170;
+
+    final List<Player> players = new ArrayList<Player>();
+    int turn, round = 1, lastDice;
+    boolean finished, waitingRoll;
+    Player winner;
+    final Random rnd;
+    final Listener ui;
+    private final Deck small, big, market, expense;
+
+    Game(Random rnd, Listener ui) {
+        this.rnd = rnd;
+        this.ui = ui;
+        small = new Deck(Cards.small(), rnd);
+        big = new Deck(Cards.big(), rnd);
+        market = new Deck(Cards.market(), rnd);
+        expense = new Deck(Cards.expenses(), rnd);
+    }
+
+    Player current() {
+        return players.get(turn);
+    }
+
+    Player human() {
+        for (Player p : players) if (!p.bot) return p;
+        return null;
+    }
+
+    void start() {
+        ui.log("Цель: пассивный доход больше всех расходов. Тогда вы финансово свободны.");
+        for (Player p : players) ui.log(p.name + " — " + p.job.name + ", поток " + signed(p.cashflow()) + " в месяц.");
+        startTurn();
+    }
+
+    private void startTurn() {
+        if (finished) return;
+        Player p = current();
+        ui.changed();
+        if (p.skip > 0) {
+            p.skip--;
+            ui.log(p.name + " ищет работу и пропускает ход.");
+            ui.later(new Runnable() {
+                public void run() {
+                    endTurn();
+                }
+            }, 900);
+            return;
+        }
+        if (p.bot) {
+            ui.later(new Runnable() {
+                public void run() {
+                    roll();
+                }
+            }, 700);
+        } else {
+            waitingRoll = true;
+            ui.waitForRoll();
+        }
+    }
+
+    /** Called by the roll button for a person, by itself for a bot. */
+    void roll() {
+        if (finished) return;
+        waitingRoll = false;
+        Player p = current();
+        int dice = 1 + rnd.nextInt(6);
+        String how = "";
+        if (p.charity > 0) {
+            p.charity--;
+            int second = 1 + rnd.nextInt(6);
+            how = " (" + dice + " + " + second + ")";
+            dice += second;
+        }
+        lastDice = dice;
+        ui.log(p.name + " бросает кубик: " + dice + how + ".");
+        move(p, dice);
+    }
+
+    private void move(final Player p, final int steps) {
+        if (steps == 0) {
+            land(p);
+            return;
+        }
+        p.pos = (p.pos + 1) % BOARD.length;
+        if (steps > 1 && BOARD[p.pos] == PAYDAY) payday(p);
+        ui.changed();
+        ui.later(new Runnable() {
+            public void run() {
+                move(p, steps - 1);
+            }
+        }, STEP_MS);
+    }
+
+    private void land(final Player p) {
+        switch (BOARD[p.pos]) {
+            case PAYDAY:
+                payday(p);
+                done();
+                break;
+            case DEAL:
+                chooseDeal(p);
+                break;
+            case MARKET:
+                market(p);
+                break;
+            case EXPENSE:
+                expense(p);
+                break;
+            case CHARITY:
+                charity(p);
+                break;
+            case CHILD:
+                child(p);
+                break;
+            default:
+                layoff(p);
+        }
+    }
+
+    private void payday(Player p) {
+        int cf = p.cashflow();
+        if (cf >= 0) p.cash += cf;
+        else pay(p, -cf);
+        ui.log(p.name + ": день зарплаты, поток " + signed(cf) + ".");
+    }
+
+    // ---- Deals
+
+    private void chooseDeal(final Player p) {
+        if (p.bot) {
+            deal(p, Bot.wantsBig(p) ? big.draw() : small.draw());
+            return;
+        }
+        Ask a = ask("Возможность", "Какую сделку посмотреть?\n\nМелкие сделки: взнос до 12 000 TMT, акции.\nКрупные: взнос от 15 000 TMT и большой доход.", "Мелкая", "Крупная");
+        a.answer = new Answer() {
+            public void done(int option, int number) {
+                deal(p, option == 0 ? small.draw() : big.draw());
+            }
+        };
+        ui.ask(a);
+    }
+
+    private void deal(final Player p, final Card c) {
+        if (c.type == Card.STOCK) {
+            stock(p, c);
+            return;
+        }
+        if (c.type == Card.SPLIT) {
+            for (Player o : players) {
+                int[] h = o.stocks.get(c.ticker);
+                if (h == null || h[0] == 0) continue;
+                h[0] = c.reverse ? h[0] / 2 : h[0] * 2;
+                ui.log(o.name + ": теперь " + h[0] + " акций «" + c.ticker + "».");
+            }
+            ui.log(c.title + ". " + c.text);
+            done();
+            return;
+        }
+        // An asset: a flat, a house, land, a business.
+        if (p.bot) {
+            if (Bot.wantsAsset(p, c)) buy(p, c);
+            else ui.log(p.name + " отказывается: " + c.title + ".");
+            done();
+            return;
+        }
+        int need = Math.max(0, c.down - p.cash);
+        String msg = c.text + "\n\nЦена: " + money(c.cost) + "\nПервый взнос: " + money(c.down)
+                + (c.cost > c.down ? "\nИпотека: " + money(c.cost - c.down) : "")
+                + "\nДоход: " + signed(c.cf) + " в месяц"
+                + (need > 0 ? "\n\nНе хватает " + money(need) + ". Банк даст кредит " + money(roundUp(need)) + " (платёж " + money(roundUp(need) / 10) + " в месяц)." : "");
+        Ask a = ask(c.title, msg, need > 0 ? "Кредит и купить" : "Купить", "Отказаться");
+        a.answer = new Answer() {
+            public void done(int option, int number) {
+                if (option == 0) buy(p, c);
+                Game.this.done();
+            }
+        };
+        ui.ask(a);
+    }
+
+    private void buy(Player p, Card c) {
+        pay(p, c.down);
+        p.assets.add(new Asset(c));
+        ui.log(p.name + " покупает: " + c.title + " (" + signed(c.cf) + " в месяц).");
+    }
+
+    // ---- Stocks: the one whose turn it is may buy or sell; everyone else may sell at the same price.
+
+    private void stock(final Player p, final Card c) {
+        ui.log(c.title + " по " + money(c.price) + ". " + c.text);
+        final Runnable others = new Runnable() {
+            public void run() {
+                List<Player> holders = new ArrayList<Player>();
+                for (Player o : players) if (o != p && o.shares(c.ticker) > 0) holders.add(o);
+                each(holders, new Step<Player>() {
+                    public void run(final Player o, final Runnable next) {
+                        if (o.bot) {
+                            if (Bot.sellsStock(o, c)) sellStock(o, c, o.shares(c.ticker));
+                            next.run();
+                            return;
+                        }
+                        Ask a = ask(c.title, "Другой игрок вытянул карту: акции по " + money(c.price) + ".\nУ вас " + o.shares(c.ticker) + " шт. Продать все за " + money(o.stockValue(c.ticker, c.price)) + "?", "Продать", "Оставить");
+                        a.answer = new Answer() {
+                            public void done(int option, int number) {
+                                if (option == 0) sellStock(o, c, o.shares(c.ticker));
+                                next.run();
+                            }
+                        };
+                        ui.ask(a);
+                    }
+                }, new Runnable() {
+                    public void run() {
+                        done();
+                    }
+                });
+            }
+        };
+        if (p.bot) {
+            int move = Bot.stockMove(p, c);
+            if (move > 0) buyStock(p, c, move);
+            else if (move < 0) sellStock(p, c, -move);
+            others.run();
+            return;
+        }
+        final int held = p.shares(c.ticker), canBuy = p.cash / c.price;
+        String msg = c.text + "\n\nЦена: " + money(c.price) + " за акцию.\nУ вас " + held + " шт. Денег хватит на " + canBuy + " шт.\nАкции не дают дохода каждый месяц: на них зарабатывают, продав дороже.\n\nСколько штук?";
+        Ask a = held > 0 ? ask(c.title, msg, "Купить", "Продать", "Пропустить") : ask(c.title, msg, "Купить", "Пропустить");
+        a.number = true;
+        a.max = Math.max(canBuy, held);
+        a.value = held > 0 ? held : Math.min(canBuy, 100);
+        a.answer = new Answer() {
+            public void done(int option, int number) {
+                if (option == 0) buyStock(p, c, Math.min(number, canBuy));
+                else if (option == 1 && held > 0) sellStock(p, c, Math.min(number, held));
+                others.run();
+            }
+        };
+        ui.ask(a);
+    }
+
+    private void buyStock(Player p, Card c, int n) {
+        if (n <= 0) return;
+        p.cash -= n * c.price;
+        int[] h = p.stocks.get(c.ticker);
+        if (h == null) p.stocks.put(c.ticker, h = new int[2]);
+        h[0] += n;
+        h[1] += n * c.price;
+        ui.log(p.name + " покупает " + n + " акций «" + c.ticker + "» за " + money(n * c.price) + ".");
+    }
+
+    private void sellStock(Player p, Card c, int n) {
+        int[] h = p.stocks.get(c.ticker);
+        if (h == null || n <= 0) return;
+        n = Math.min(n, h[0]);
+        int paid = h[0] == 0 ? 0 : (int) ((long) h[1] * n / h[0]);
+        h[0] -= n;
+        h[1] -= paid;
+        p.cash += n * c.price;
+        ui.log(p.name + " продаёт " + n + " акций «" + c.ticker + "» за " + money(n * c.price) + " (" + (n * c.price >= paid ? "прибыль " : "убыток ") + money(Math.abs(n * c.price - paid)) + ").");
+    }
+
+    // ---- Market
+
+    private void market(final Player p) {
+        final Card c = market.draw();
+        if (c.type == Card.BONUS) {
+            ui.log("Рынок: " + c.title + ". " + c.text);
+            for (Player o : players) for (Asset a : o.assets) if (a.kind.equals(c.kind)) a.cf += c.amount;
+            done();
+            return;
+        }
+        if (c.type == Card.DAMAGE) {
+            ui.log("Рынок: " + c.title + ". " + c.text + " " + money(c.amount) + ".");
+            for (Player o : players) {
+                for (Asset a : o.assets) {
+                    if (a.kind.equals(c.kind)) {
+                        pay(o, c.amount);
+                        ui.log(o.name + " платит " + money(c.amount) + ".");
+                        break;
+                    }
+                }
+            }
+            done();
+            return;
+        }
+        ui.log("Рынок: " + c.title + ".");
+        // Each asset of this kind, of each player, gets the offer.
+        List<Object[]> offers = new ArrayList<Object[]>();
+        for (Player o : players) for (Asset a : o.assets) if (a.kind.equals(c.kind)) offers.add(new Object[]{o, a});
+        if (offers.isEmpty()) ui.log("Ни у кого нет: " + c.kind.toLowerCase() + ".");
+        each(offers, new Step<Object[]>() {
+            public void run(Object[] item, final Runnable next) {
+                final Player o = (Player) item[0];
+                final Asset a = (Asset) item[1];
+                final int price = c.offerFor(a), gain = price - a.mortgage;
+                if (o.bot) {
+                    if (Bot.sellsAsset(o, a, price)) sellAsset(o, a, price);
+                    next.run();
+                    return;
+                }
+                String msg = c.text + " " + money(price) + ".\n\nВаш актив: " + a.name + "\nКуплен за " + money(a.cost) + ", взнос был " + money(a.down) + ".\nДоход: " + signed(a.cf) + " в месяц."
+                        + (a.mortgage > 0 ? "\nИпотека " + money(a.mortgage) + " будет погашена." : "")
+                        + "\n\nНа руки: " + money(gain) + ".";
+                Ask q = ask("Рынок: продать?", msg, "Продать", "Оставить");
+                q.answer = new Answer() {
+                    public void done(int option, int number) {
+                        if (option == 0) sellAsset(o, a, price);
+                        next.run();
+                    }
+                };
+                ui.ask(q);
+            }
+        }, new Runnable() {
+            public void run() {
+                done();
+            }
+        });
+    }
+
+    private void sellAsset(Player p, Asset a, int price) {
+        p.assets.remove(a);
+        p.cash += price - a.mortgage;
+        ui.log(p.name + " продаёт: " + a.name + " за " + money(price) + ", на руки " + money(price - a.mortgage) + ".");
+    }
+
+    // ---- Other cells
+
+    private void expense(Player p) {
+        Card c = expense.draw();
+        int amount = c.amount + (p.job.salary / 20 / 100) * 100;
+        pay(p, amount);
+        ui.log(p.name + ": траты — " + c.title.toLowerCase() + ", " + money(amount) + ".");
+        done();
+    }
+
+    private void charity(final Player p) {
+        final int gift = Math.max(100, (p.income() / 10 / 100) * 100);
+        if (p.bot) {
+            if (Bot.gives(p, gift)) give(p, gift);
+            else ui.log(p.name + " не делает пожертвование.");
+            done();
+            return;
+        }
+        Ask a = ask("Благотворительность", "Пожертвуйте 10% дохода: " + money(gift) + ".\nЗа это 3 хода вы бросаете 2 кубика и идёте быстрее.", "Пожертвовать", "Отказаться");
+        a.answer = new Answer() {
+            public void done(int option, int number) {
+                if (option == 0) give(p, gift);
+                Game.this.done();
+            }
+        };
+        ui.ask(a);
+    }
+
+    private void give(Player p, int gift) {
+        pay(p, gift);
+        p.charity = 3;
+        ui.log(p.name + " жертвует " + money(gift) + ": 3 хода с двумя кубиками.");
+    }
+
+    private void child(Player p) {
+        if (p.children < 3) {
+            p.children++;
+            ui.log(p.name + ": в семье пополнение! Расходы +" + money(p.job.child) + " в месяц.");
+        } else {
+            ui.log(p.name + ": семейный праздник, без новых расходов.");
+        }
+        done();
+    }
+
+    private void layoff(Player p) {
+        int amount = p.expenses();
+        pay(p, amount);
+        p.skip = 2;
+        ui.log(p.name + " теряет работу: платит расходы месяца " + money(amount) + " и пропускает 2 хода.");
+        done();
+    }
+
+    // ---- Money
+
+    static int roundUp(int need) {
+        return ((need + 999) / 1000) * 1000;
+    }
+
+    /** Pays from cash; what is missing comes as a bank loan in steps of 1000, at 10% a month. */
+    void pay(Player p, int amount) {
+        if (p.cash < amount) {
+            int loan = roundUp(amount - p.cash);
+            p.loan += loan;
+            p.cash += loan;
+            ui.log(p.name + " берёт кредит в банке: " + money(loan) + ".");
+        }
+        p.cash -= amount;
+    }
+
+    boolean takeLoan(Player p) {
+        p.loan += 1000;
+        p.cash += 1000;
+        ui.log(p.name + " берёт кредит " + money(1000) + ".");
+        ui.changed();
+        return true;
+    }
+
+    boolean repayLoan(Player p) {
+        if (p.loan < 1000 || p.cash < 1000) return false;
+        p.loan -= 1000;
+        p.cash -= 1000;
+        ui.log(p.name + " гасит кредит " + money(1000) + ".");
+        ui.changed();
+        return true;
+    }
+
+    static final int HOME = 0, CAR = 1, CARD = 2;
+
+    int debt(Player p, int which) {
+        if (which == HOME) return p.homePaid ? 0 : p.job.homeDebt;
+        if (which == CAR) return p.carPaid ? 0 : p.job.carDebt;
+        return p.cardPaid ? 0 : p.job.cardDebt;
+    }
+
+    boolean payOff(Player p, int which) {
+        int d = debt(p, which);
+        if (d == 0 || p.cash < d) return false;
+        p.cash -= d;
+        if (which == HOME) p.homePaid = true;
+        else if (which == CAR) p.carPaid = true;
+        else p.cardPaid = true;
+        ui.log(p.name + " гасит долг: " + new String[]{"ипотека", "автокредит", "кредитная карта"}[which] + ", " + money(d) + ".");
+        ui.changed();
+        return true;
+    }
+
+    // ---- Turn end
+
+    private void done() {
+        if (finished) return;
+        Player p = current();
+        if (p.bot) Bot.tidy(this, p);
+        for (Player o : players) {
+            if (o.free()) {
+                finished = true;
+                winner = o;
+                ui.changed();
+                ui.log(o.name + " — финансовая свобода! Пассивный доход " + money(o.passive()) + " больше расходов " + money(o.expenses()) + ".");
+                ui.over(o);
+                return;
+            }
+        }
+        ui.changed();
+        ui.later(new Runnable() {
+            public void run() {
+                endTurn();
+            }
+        }, 450);
+    }
+
+    private void endTurn() {
+        turn = (turn + 1) % players.size();
+        if (turn == 0) round++;
+        startTurn();
+    }
+
+    private <T> void each(final List<T> items, final Step<T> step, final Runnable done) {
+        eachFrom(items, 0, step, done);
+    }
+
+    private <T> void eachFrom(final List<T> items, final int i, final Step<T> step, final Runnable done) {
+        if (i >= items.size()) {
+            done.run();
+            return;
+        }
+        step.run(items.get(i), new Runnable() {
+            public void run() {
+                eachFrom(items, i + 1, step, done);
+            }
+        });
+    }
+
+    private static Ask ask(String title, String message, String... options) {
+        Ask a = new Ask();
+        a.title = title;
+        a.message = message;
+        a.options = options;
+        return a;
+    }
+}

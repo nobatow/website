@@ -1,0 +1,55 @@
+package tm.baylyk;
+
+/** How a bot plays: keep a cushion of cash, buy what pays for itself, sell when the profit is clear. */
+final class Bot {
+    private Bot() {
+    }
+
+    static int cushion(Player p) {
+        return Math.max(1500, p.expenses());
+    }
+
+    static boolean wantsBig(Player p) {
+        return p.cash >= 12000;
+    }
+
+    static boolean wantsAsset(Player p, Card c) {
+        if (c.cf <= 0) return p.cash - c.down > cushion(p) * 4; // land: only with spare money
+        int need = c.down - (p.cash - cushion(p));
+        if (need <= 0) return true;
+        int loan = Game.roundUp(need);
+        return c.cf - loan / 10 > 0 && loan <= p.job.salary * 4;
+    }
+
+    /** Shares to buy (above 0), to sell (below 0), or 0. */
+    static int stockMove(Player p, Card c) {
+        if (sellsStock(p, c)) return -p.shares(c.ticker);
+        if (c.price <= 10 && c.price > 1) {
+            int budget = (int) ((p.cash - cushion(p)) * 0.4);
+            int n = budget / c.price / 10 * 10;
+            return Math.max(0, n);
+        }
+        return 0;
+    }
+
+    static boolean sellsStock(Player p, Card c) {
+        int[] h = p.stocks.get(c.ticker);
+        return h != null && h[0] > 0 && c.price >= 20 && (long) c.price * h[0] > h[1] * 1.3;
+    }
+
+    static boolean sellsAsset(Player p, Asset a, int price) {
+        int gain = price - a.mortgage;
+        return gain > 0 && gain >= a.down + a.cf * 24;
+    }
+
+    static boolean gives(Player p, int gift) {
+        return p.cash - gift > cushion(p) * 2;
+    }
+
+    /** After its turn: pay back loans and the dearest debts when cash allows. */
+    static void tidy(Game g, Player p) {
+        while (p.loan >= 1000 && p.cash - 1000 > cushion(p) * 2) g.repayLoan(p);
+        if (g.debt(p, Game.CARD) > 0 && p.cash - g.debt(p, Game.CARD) > cushion(p) * 3) g.payOff(p, Game.CARD);
+        if (g.debt(p, Game.CAR) > 0 && p.cash - g.debt(p, Game.CAR) > cushion(p) * 3) g.payOff(p, Game.CAR);
+    }
+}
