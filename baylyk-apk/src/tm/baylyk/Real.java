@@ -129,6 +129,7 @@ final class Real {
         c.down = Model.nice(e.price * p.downShare);
         c.cf = net - pmt(c.cost - c.down, p.mortRate, p.mortYears);
         c.cashCf = net;
+        c.rent = e.rent;
         c.choice = true;
         return c;
     }

@@ -200,7 +200,8 @@ final class Player {
     int raise, extra; // the real mode: a raise on the salary, and costs added by inflation
     int months; // paydays so far: each is a month of the player's life
     final List<String> spent = new ArrayList<String>(); // the last costs that came by surprise, newest last
-    boolean homePaid, carPaid, cardPaid;
+    // What is left of the home loan, the car loan and the card debt. Paying part of one lowers its monthly payment in proportion.
+    final int[] left = new int[3];
     final List<Asset> assets = new ArrayList<Asset>();
     final Map<String, int[]> stocks = new HashMap<String, int[]>(); // ticker: {shares, total paid}
 
@@ -210,6 +211,20 @@ final class Player {
         this.color = color;
         this.job = job;
         this.cash = job.savings;
+        left[0] = job.homeDebt;
+        left[1] = job.carDebt;
+        left[2] = job.cardDebt;
+    }
+
+    int fullDebt(int i) {
+        return i == 0 ? job.homeDebt : i == 1 ? job.carDebt : job.cardDebt;
+    }
+
+    /** This month's payment on debt i: the job's payment, lowered as the debt is paid down early. */
+    int payment(int i) {
+        int full = fullDebt(i), monthly = i == 0 ? job.home : i == 1 ? job.car : job.card;
+        if (full == 0 || left[i] == 0) return 0;
+        return (int) Math.ceil((double) monthly * left[i] / full);
     }
 
     int passive() {
@@ -254,7 +269,7 @@ final class Player {
     }
 
     int expenses() {
-        return taxes() + (homePaid ? 0 : job.home) + (carPaid ? 0 : job.car) + (cardPaid ? 0 : job.card) + living() + children * job.child + loanPayment();
+        return taxes() + payment(0) + payment(1) + payment(2) + living() + children * job.child + loanPayment();
     }
 
     int income() {
@@ -297,7 +312,7 @@ final class Card {
     String title, text, kind, ticker;
     int cost, down, cf, price, amount, base; // base: the price in dollars, for the bots' rules on stocks
     boolean choice; // the real mode: may be bought with a mortgage (cf) or for cash (cashCf)
-    int cashCf;
+    int cashCf, rent; // rent: the real mode, the rent a month before costs
     double mult;
     boolean reverse;
 

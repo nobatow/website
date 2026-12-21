@@ -84,7 +84,10 @@ public class GameActivity extends Activity implements Game.Listener {
 
         LinearLayout head = ui.row();
         head.setPadding(ui.dp(4), 0, ui.dp(4), ui.dp(8));
-        head.addView(ui.text("Путь к богатству", 21, INK, true), ui.weight(1, ViewGroup.LayoutParams.WRAP_CONTENT));
+        TextView title = ui.text("Путь к богатству", 19, INK, true);
+        title.setSingleLine(true);
+        title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        head.addView(title, ui.weight(1, ViewGroup.LayoutParams.WRAP_CONTENT));
         region = ui.chip("", SOFT, CARD);
         head.addView(region);
         Button theme = ui.button(Ui.isDark ? "☀️" : "🌙", GHOST);
@@ -497,6 +500,21 @@ public class GameActivity extends Activity implements Game.Listener {
         LinearLayout box = ui.column();
         box.addView(ui.text(a.title, 20, INK, true));
         box.addView(ui.text(a.message, 15, SOFT, false), ui.fill(8));
+        for (String[] r : a.rows) {
+            String k = r[0];
+            if (k.equals("h")) {
+                TextView h = ui.text(r[1], 16, INK, true);
+                box.addView(h, ui.fill(14));
+            } else if (k.equals("t")) {
+                box.addView(ui.text(r[1], 13, MUTED, false), ui.fill(2));
+            } else if (k.equals("=")) {
+                box.addView(ui.divider());
+                boolean minus = r[2].startsWith("−");
+                box.addView(ui.line(r[1], r[2], minus ? RED : GREEN, true));
+            } else {
+                box.addView(ui.line(r[1], r[2], k.equals("+") ? GREEN : k.equals("-") ? RED : INK, false));
+            }
+        }
         final EditText number = ui.number(a.value);
         if (a.number) box.addView(number, ui.fill(12));
         final Dialog d = ui.sheet(box, false);
@@ -592,9 +610,9 @@ public class GameActivity extends Activity implements Game.Listener {
         // Costs
         LinearLayout out = section(content, "Расходы");
         out.addView(ui.line("Налоги", money(p.taxes()), INK, false));
-        if (!p.homePaid && p.job.home > 0) out.addView(ui.line("Ипотека за жильё", money(p.job.home), INK, false));
-        if (!p.carPaid && p.job.car > 0) out.addView(ui.line("Автокредит", money(p.job.car), INK, false));
-        if (!p.cardPaid && p.job.card > 0) out.addView(ui.line(Region.current.cardName, money(p.job.card), INK, false));
+        if (p.payment(0) > 0) out.addView(ui.line("Ипотека за жильё", money(p.payment(0)), INK, false));
+        if (p.payment(1) > 0) out.addView(ui.line("Автокредит", money(p.payment(1)), INK, false));
+        if (p.payment(2) > 0) out.addView(ui.line(Region.current.cardName, money(p.payment(2)), INK, false));
         out.addView(ui.line("Еда, связь, транспорт", money(p.living()), INK, false));
         if (p.extra > 0) out.addView(ui.text("из них инфляция +" + money(p.extra), 12, MUTED, false));
         if (p.children > 0) out.addView(ui.line("Дети (" + p.children + ")", money(p.children * p.job.child), INK, false));
@@ -628,7 +646,7 @@ public class GameActivity extends Activity implements Game.Listener {
         // What you owe
         LinearLayout debts = section(content, "Долги");
         String[] names = {"Ипотека за жильё", "Автокредит", Region.current.cardName};
-        int[] monthly = {p.job.home, p.job.car, p.job.card};
+        int[] monthly = {p.payment(0), p.payment(1), p.payment(2)};
         boolean any = false;
         for (int i = 0; i < 3; i++) {
             final int which = i;
@@ -775,13 +793,49 @@ public class GameActivity extends Activity implements Game.Listener {
             }
         }
         String[] names = {"🏠 Ипотека за жильё", "🚗 Автокредит", "💳 " + Region.current.cardName};
-        int[] monthly = {p.job.home, p.job.car, p.job.card};
+        int[] monthly = {p.payment(0), p.payment(1), p.payment(2)};
         for (int i = 0; i < 3; i++) {
             final int which = i;
             int debt = game.debt(p, i);
             if (debt == 0) continue;
-            box.addView(ui.text(names[i] + ": " + money(debt) + "\nплатёж " + money(monthly[i]) + " в месяц", 15, INK, true), ui.fill(16));
-            Button b = addButton(box, p.cash >= debt ? "Погасить " + money(debt) : "Не хватает " + money(debt - p.cash), p.cash >= debt ? PRIMARY : SECONDARY, 8, new Runnable() {
+            box.addView(ui.text(names[i] + ": осталось " + money(debt) + "\nплатёж " + money(monthly[i]) + " в месяц", 15, INK, true), ui.fill(16));
+            // Part of it: type a sum, see the new payment, and pay.
+            LinearLayout partRow = ui.row();
+            final android.widget.EditText sum = ui.number(Math.max(0, Math.min(p.cash, Math.min(debt, Game.loanStep() * 10))));
+            partRow.addView(sum, ui.weight(1, ViewGroup.LayoutParams.WRAP_CONTENT));
+            final Button part = ui.button("Внести", PRIMARY);
+            part.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    game.payDebt(p, which, read(sum));
+                    again.run();
+                }
+            });
+            LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(ui.dp(110), ui.dp(48));
+            pp.setMarginStart(ui.dp(8));
+            partRow.addView(part, pp);
+            box.addView(partRow, ui.fill(8));
+            final TextView after = ui.text("", 13, SOFT, false);
+            box.addView(after, ui.fill(4));
+            final int debtNow = debt, payNow = monthly[i];
+            android.text.TextWatcher w = new android.text.TextWatcher() {
+                public void beforeTextChanged(CharSequence t, int a, int b, int c) {
+                }
+
+                public void onTextChanged(CharSequence t, int a, int b, int c) {
+                }
+
+                public void afterTextChanged(android.text.Editable e) {
+                    int put = Math.min(read(sum), Math.min(debtNow, p.cash));
+                    ui.enable(part, put > 0);
+                    int rest = debtNow - put;
+                    int newPay = (int) Math.ceil((double) payNow * rest / debtNow);
+                    after.setText(put <= 0 ? "Впишите сумму (у вас " + money(p.cash) + ")."
+                            : "Внесёте " + money(put) + ": долг " + money(rest) + ", платёж " + money(payNow) + " → " + money(newPay) + " в месяц (поток +" + money(payNow - newPay) + ").");
+                }
+            };
+            sum.addTextChangedListener(w);
+            w.afterTextChanged(null);
+            Button b = addButton(box, p.cash >= debt ? "Погасить всё: " + money(debt) : "Чтобы закрыть всё, не хватает " + money(debt - p.cash), p.cash >= debt ? SECONDARY : GHOST, 6, new Runnable() {
                 public void run() {
                     game.payOff(p, which);
                     again.run();

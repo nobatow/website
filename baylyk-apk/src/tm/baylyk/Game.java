@@ -36,6 +36,13 @@ public final class Game {
     /** A question to the person: a text, buttons, and maybe a number to type. */
     public static final class Ask {
         public String title, message;
+        /** Lines under the message: {kind, label, value}. Kinds: h a heading, r a row, + a gain, - a cost, = a total, t a note. */
+        public List<String[]> rows = new ArrayList<String[]>();
+
+        Ask row(String kind, String label, String value) {
+            rows.add(new String[]{kind, label, value});
+            return this;
+        }
         public String[] options;
         public boolean number;
         public int max, value;
@@ -252,11 +259,12 @@ public final class Game {
             return;
         }
         int need = Math.max(0, c.down - p.cash);
-        String msg = c.text + "\n\nЦена: " + money(c.cost) + "\nПервый взнос: " + money(c.down)
-                + (c.cost > c.down ? "\nИпотека: " + money(c.cost - c.down) : "")
-                + "\nДоход: " + signed(c.cf) + " в месяц"
-                + (need > 0 ? "\n\nНе хватает " + money(need) + ". Банк даст кредит " + money(roundUp(need)) + " под " + Math.round(Region.current.loanRate * 100) + "% годовых (платёж " + money(Player.paymentFor(roundUp(need))) + " в месяц)." : "");
-        Ask a = ask(c.title, msg, need > 0 ? "Кредит и купить" : "Купить", "Отказаться");
+        Ask a = ask(c.title, c.text, need > 0 ? "Кредит и купить" : "Купить", "Отказаться");
+        a.row("r", "Цена", money(c.cost));
+        a.row("r", "Первый взнос", money(c.down));
+        if (c.cost > c.down) a.row("r", "Ипотека (уже учтена в доходе)", money(c.cost - c.down));
+        a.row("=", "Доход в месяц", signed(c.cf));
+        addNeed(a, p, c.down, c.cf, p.cashflow());
         a.answer = new Answer() {
             public void done(int option, int number) {
                 if (option == 0) buy(p, c);
@@ -282,12 +290,31 @@ public final class Game {
             done();
             return;
         }
-        int loan = c.cost - c.down;
-        String msg = c.text + "\n\nЦена: " + money(c.cost)
-                + "\n\n🏦 С кредитом: взнос " + money(c.down) + ", банк даёт " + money(loan) + ".\nИтог в месяц: " + signed(c.cf) + (c.cf < 0 ? " — убыток каждый месяц!" : "")
-                + "\n\n💵 За наличные: " + money(c.cost) + ".\nИтог в месяц: " + signed(c.cashCf)
-                + "\n\nУ вас " + money(p.cash) + ". Чего не хватит, даст банк под " + Math.round(Region.current.loanRate * 100) + "% годовых.";
-        Ask a = ask(c.title, msg, "С кредитом", "За наличные", "Отказаться");
+        Ask a = ask(c.title, c.text, "С кредитом", "За наличные", "Отказаться");
+        boolean biz = Cards.BIZ.equals(c.kind);
+        Real.Params rp = Real.params();
+        int loan = c.cost - c.down, bankPay = c.cashCf - c.cf, flow = p.cashflow();
+        a.row("r", "Цена", money(c.cost));
+        if (c.rent > 0) {
+            a.row("+", "Аренда в месяц", signed(c.rent));
+            a.row("-", "Коммуналка, налоги, ремонт", signed(-(c.rent - c.cashCf)));
+        } else {
+            a.row("+", "Прибыль бизнеса в месяц", signed(c.cashCf));
+        }
+        if (c.cashCf > 0) a.row("t", "Окупится примерно за " + Math.max(1, Math.round(c.cost / (c.cashCf * 12.0))) + " лет", "");
+
+        a.row("h", "🏦 С кредитом", "");
+        a.row("r", "Первый взнос", money(c.down));
+        a.row("r", "Кредит банка", money(loan) + (biz ? " · " + Math.round(rp.bizRate * 1000) / 10.0 + "%, 10 лет" : " · " + Math.round(rp.mortRate * 1000) / 10.0 + "%, " + rp.mortYears + " лет"));
+        a.row("-", "Платёж по кредиту", signed(-bankPay));
+        a.row("=", "Итог в месяц", signed(c.cf));
+        addNeed(a, p, c.down, c.cf, flow);
+
+        a.row("h", "💵 За наличные", "");
+        a.row("r", "Заплатить сразу", money(c.cost));
+        a.row("=", "Итог в месяц", signed(c.cashCf));
+        addNeed(a, p, c.cost, c.cashCf, flow);
+        a.row("t", "У вас " + money(p.cash) + ", ваш поток сейчас " + signed(flow) + " в месяц.", "");
         a.answer = new Answer() {
             public void done(int option, int number) {
                 if (option == 0) buy(p, c);
@@ -296,6 +323,18 @@ public final class Game {
             }
         };
         ui.ask(a);
+    }
+
+    /** If the cash does not cover what is paid at once: the bank loan for the rest, and the flow after it all. */
+    private void addNeed(Ask a, Player p, int now, int monthly, int flow) {
+        int need = now - p.cash;
+        if (need <= 0) {
+            a.row("t", "Хватает наличных. Ваш поток станет " + signed(flow + monthly) + " в месяц.", "");
+            return;
+        }
+        int loan = roundUp(need), pay = Player.paymentFor(loan);
+        a.row("-", "Не хватает " + money(need) + ": кредит " + money(loan) + " под " + Math.round(Region.current.loanRate * 100) + "%", signed(-pay));
+        a.row("t", "Ваш поток станет " + signed(flow + monthly - pay) + " в месяц" + (flow + monthly - pay < 0 ? " — минус, каждый месяц придётся занимать!" : "."), "");
     }
 
     private void buyForCash(Player p, Card c) {
@@ -685,19 +724,25 @@ public final class Game {
     static final int HOME = 0, CAR = 1, CARD = 2;
 
     int debt(Player p, int which) {
-        if (which == HOME) return p.homePaid ? 0 : p.job.homeDebt;
-        if (which == CAR) return p.carPaid ? 0 : p.job.carDebt;
-        return p.cardPaid ? 0 : p.job.cardDebt;
+        return p.left[which];
     }
 
     boolean payOff(Player p, int which) {
-        int d = debt(p, which);
-        if (d == 0 || p.cash < d) return false;
-        p.cash -= d;
-        if (which == HOME) p.homePaid = true;
-        else if (which == CAR) p.carPaid = true;
-        else p.cardPaid = true;
-        ui.log(p.name + " гасит долг: " + new String[]{"ипотека", "автокредит", Region.current.cardName.toLowerCase()}[which] + ", " + money(d) + ".");
+        return p.left[which] > 0 && p.cash >= p.left[which] && payDebt(p, which, p.left[which]);
+    }
+
+    static final String[] DEBT_NAMES = {"ипотека", "автокредит", ""};
+
+    /** Pays part of a debt early, as far as the cash goes; the monthly payment falls in proportion. */
+    boolean payDebt(Player p, int which, int amount) {
+        int sum = Math.min(amount, Math.min(p.left[which], p.cash));
+        if (sum <= 0) return false;
+        int before = p.payment(which);
+        p.cash -= sum;
+        p.left[which] -= sum;
+        String name = which == CARD ? Region.current.cardName.toLowerCase() : DEBT_NAMES[which];
+        ui.log(p.name + " вносит " + money(sum) + " в " + name + (p.left[which] == 0 ? ": долг закрыт, −" + money(before) + " расходов в месяц."
+                : ": осталось " + money(p.left[which]) + ", платёж " + money(before) + " → " + money(p.payment(which)) + "."));
         ui.changed();
         return true;
     }

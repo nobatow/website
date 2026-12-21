@@ -29,6 +29,7 @@ public class HumanSim {
                     if (taps.nextInt(4) == 0) box[0].takeLoan(p, 1 + taps.nextInt(Game.loanStep() * 5));
                     if (taps.nextInt(3) == 0) box[0].repayLoan(p, taps.nextBoolean() ? p.loan : Game.loanStep());
                     box[0].payOff(p, taps.nextInt(3));
+                    if (taps.nextInt(3) == 0) box[0].payDebt(p, taps.nextInt(3), taps.nextInt(Math.max(1, p.cash + 1)));
                     queue.add(new Runnable() { public void run() { box[0].roll(); } });
                 }
                 public void over(Player winner) { }
