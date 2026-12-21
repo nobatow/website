@@ -53,6 +53,25 @@ final class Profession {
 
 }
 
+/** Jobs a person describes with their own salary: costs and debts follow the job of this region nearest in pay. */
+final class OwnJob {
+    private OwnJob() {
+    }
+
+    static Profession make(Region r, String name, int salary) {
+        Profession t = r.jobs[0];
+        for (Profession j : r.jobs) if (Math.abs(j.salary - salary) < Math.abs(t.salary - salary)) t = j;
+        double k = salary / (double) t.salary;
+        String title = name == null || name.trim().isEmpty() ? "Своя профессия" : name.trim();
+        return new Profession(title, salary, s(t.tax, k), s(t.home, k), s(t.car, k), s(t.card, k), s(t.other, k), s(t.child, k),
+                s(t.savings, k), s(t.homeDebt, k), s(t.carDebt, k), s(t.cardDebt, k));
+    }
+
+    private static int s(int v, double k) {
+        return v == 0 ? 0 : Model.nice(v * k);
+    }
+}
+
 /**
  * A country: its money, the jobs with their monthly numbers, the bank loan, and a scale for the cards.
  * The cards are written in US dollars; scale turns them into this money at a level that fits these wages.

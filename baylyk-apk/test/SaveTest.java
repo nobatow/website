@@ -37,7 +37,9 @@ public class SaveTest {
             Random rnd = new Random(g);
             box[0] = new Game(rnd, ui);
             int n = 2 + g % 2;
-            for (int i = 0; i < n; i++) box[0].players.add(new Player("Бот " + i, true, i, Region.current.jobs[rnd.nextInt(Region.current.jobs.length)]));
+            for (int i = 0; i < n; i++) box[0].players.add(new Player("Бот " + i, true, i, i == 0 && g % 3 == 0
+                    ? OwnJob.make(Region.current, "Своя " + g, 1 + rnd.nextInt(Region.current.jobs[5].salary * 2))
+                    : Region.current.jobs[rnd.nextInt(Region.current.jobs.length)]));
             box[0].start();
             int steps = 0;
             while (!queue.isEmpty() && !box[0].finished && steps < 200000) { queue.poll().run(); steps++; }

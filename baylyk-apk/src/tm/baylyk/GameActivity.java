@@ -270,12 +270,76 @@ public class GameActivity extends Activity implements Game.Listener {
                 }
             });
         }
+        option(box, "✏️", "Своя зарплата", "впишите свою профессию и зарплату", new Runnable() {
+            public void run() {
+                d.dismiss();
+                ownJob();
+            }
+        });
         option(box, "🎲", "Случайная профессия", "пусть решит судьба", new Runnable() {
             public void run() {
                 d.dismiss();
                 chooseBots(all[new Random().nextInt(all.length)]);
             }
         });
+        d.show();
+    }
+
+    /** The person types a job and a monthly salary; costs and debts follow, at the level of that salary. */
+    private void ownJob() {
+        LinearLayout box = ui.column();
+        box.addView(ui.text(Region.current.flag + " Своя зарплата", 20, INK, true));
+        box.addView(ui.text("Налоги, расходы и долги рассчитаются под вашу зарплату — как у похожей профессии в этой стране.", 14, SOFT, false), ui.fill(4));
+        box.addView(ui.text("Профессия", 13, MUTED, false), ui.fill(14));
+        final android.widget.EditText name = ui.number(0);
+        name.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        name.setText("");
+        name.setHint("например, бухгалтер");
+        name.setHintTextColor(MUTED);
+        box.addView(name, ui.fill(4));
+        box.addView(ui.text("Зарплата в месяц, до налогов (" + (Region.current.prefix + Region.current.suffix).trim() + ")", 13, MUTED, false), ui.fill(12));
+        final android.widget.EditText salary = ui.number(Region.current.jobs[0].salary);
+        box.addView(salary, ui.fill(4));
+        final TextView preview = ui.text("", 14, SOFT, false);
+        box.addView(preview, ui.fill(12));
+        final Dialog d = ui.sheet(box, false);
+        final Button go = addButton(box, "Играть", PRIMARY, 16, new Runnable() {
+            public void run() {
+                int pay = read(salary);
+                if (pay <= 0) return;
+                d.dismiss();
+                chooseBots(OwnJob.make(Region.current, name.getText().toString(), pay));
+            }
+        });
+        addButton(box, "Назад", SECONDARY, 8, new Runnable() {
+            public void run() {
+                d.dismiss();
+                chooseJob();
+            }
+        });
+        android.text.TextWatcher watch = new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence t, int a, int b, int c) {
+            }
+
+            public void onTextChanged(CharSequence t, int a, int b, int c) {
+            }
+
+            public void afterTextChanged(android.text.Editable e) {
+                int pay = read(salary);
+                ui.enable(go, pay > 0);
+                if (pay <= 0) {
+                    preview.setText("Впишите зарплату больше нуля.");
+                    return;
+                }
+                Profession j = OwnJob.make(Region.current, name.getText().toString(), pay);
+                Player probe = new Player("", false, 0, j);
+                preview.setText("Налог " + money(j.tax) + " · расходы всего " + money(probe.expenses()) + "\nПоток " + signed(probe.cashflow()) + " в месяц · сбережения " + money(j.savings)
+                        + "\nДолги: ипотека " + money(j.homeDebt) + (j.carDebt > 0 ? ", авто " + money(j.carDebt) : "") + ", " + Region.current.cardName.toLowerCase() + " " + money(j.cardDebt));
+            }
+        };
+        salary.addTextChangedListener(watch);
+        name.addTextChangedListener(watch);
+        watch.afterTextChanged(null);
         d.show();
     }
 

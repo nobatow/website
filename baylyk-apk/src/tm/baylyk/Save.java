@@ -21,6 +21,8 @@ final class Save {
         line(b, "region", indexOf(Region.current));
         line(b, "game", g.turn, g.round, g.lastDice);
         for (Player p : g.players) {
+            Profession j = p.job;
+            if (jobIndex(j) < 0) line(b, "job", j.name, j.salary, j.tax, j.home, j.car, j.card, j.other, j.child, j.savings, j.homeDebt, j.carDebt, j.cardDebt);
             line(b, "player", p.name, p.bot ? 1 : 0, p.color, jobIndex(p.job), p.cash, p.children, p.loan, p.pos, p.skip, p.charity,
                     p.homePaid ? 1 : 0, p.carPaid ? 1 : 0, p.cardPaid ? 1 : 0);
             for (Asset a : p.assets) line(b, "asset", a.name, a.kind, a.cost, a.down, a.mortgage, a.cf);
@@ -38,10 +40,15 @@ final class Save {
             Game g = null;
             Player p = null;
             int[] head = null;
+            Profession own = null; // a job of the person's own salary, given on the line before its player
             Real.on = false;
             for (int i = 1; i < lines.length; i++) {
                 String[] f = lines[i].split("\t", -1);
-                if (f[0].equals("mode")) {
+                if (f[0].equals("job")) {
+                    int[] v = new int[11];
+                    for (int k = 0; k < 11; k++) v[k] = Integer.parseInt(f[k + 2]);
+                    own = new Profession(f[1], v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9], v[10]);
+                } else if (f[0].equals("mode")) {
                     Real.on = f[1].equals("real");
                 } else if (f[0].equals("region")) {
                     Region.current = Region.ALL[Integer.parseInt(f[1])];
@@ -49,7 +56,10 @@ final class Save {
                 } else if (f[0].equals("game")) {
                     head = new int[]{Integer.parseInt(f[1]), Integer.parseInt(f[2]), Integer.parseInt(f[3])};
                 } else if (f[0].equals("player")) {
-                    p = new Player(f[1], f[2].equals("1"), Integer.parseInt(f[3]), Region.current.jobs[Integer.parseInt(f[4])]);
+                    int ji = Integer.parseInt(f[4]);
+                    p = new Player(f[1], f[2].equals("1"), Integer.parseInt(f[3]), ji < 0 ? own : Region.current.jobs[ji]);
+                    if (p.job == null) return null;
+                    own = null;
                     p.cash = Integer.parseInt(f[5]);
                     p.children = Integer.parseInt(f[6]);
                     p.loan = Integer.parseInt(f[7]);
@@ -91,10 +101,11 @@ final class Save {
         return 0;
     }
 
+    /** The place of the job in the region's list, or -1 for a job of the person's own salary. */
     private static int jobIndex(Profession job) {
         Profession[] all = Region.current.jobs;
         for (int i = 0; i < all.length; i++) if (all[i] == job) return i;
-        return 0;
+        return -1;
     }
 
     static List<String> lastLines(List<String> log, int n) {
