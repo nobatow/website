@@ -9,6 +9,7 @@ final class Look {
     static final int AUTO = 1; // an almost clear color that no swatch uses
 
     static final String BG = "bg", CLOCK = "clock", DATE = "date", LEAF = "leaf", LIGHT = "light", ALPHA = "alpha";
+    static final String BLINK = "blink", SECONDS = "seconds"; // 1 on, 0 off
     static final String CLOCK_SIZE = "clock_size", DATE_SIZE = "date_size", LEAF_SIZE = "leaf_size";
     // Text sizes in sp: {least, most, default}
     static final int[] CLOCK_SIZES = {24, 80, 48}, DATE_SIZES = {11, 26, 17}, LEAF_SIZES = {16, 44, 28};
@@ -18,8 +19,11 @@ final class Look {
 
     final int bg, clock, date, leaf, light, alpha; // light and alpha: 0 to 100
     final int clockSize, dateSize, leafSize;
+    final boolean blink, seconds;
 
     private Look(SharedPreferences p) {
+        blink = p.getInt(BLINK, 1) == 1;
+        seconds = p.getInt(SECONDS, 0) == 1;
         clockSize = p.getInt(CLOCK_SIZE, CLOCK_SIZES[2]);
         dateSize = p.getInt(DATE_SIZE, DATE_SIZES[2]);
         leafSize = p.getInt(LEAF_SIZE, LEAF_SIZES[2]);

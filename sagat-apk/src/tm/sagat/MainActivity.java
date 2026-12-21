@@ -12,6 +12,8 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
+import android.widget.CompoundButton;
+import android.widget.Switch;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
@@ -84,6 +86,10 @@ public class MainActivity extends Activity {
         section(getString(R.string.leaf_color), ink);
         swatches(Look.INKS, Look.LEAF, look.leaf);
 
+        section(getString(R.string.motion), ink);
+        toggle(getString(R.string.blink), Look.BLINK, look.blink, ink);
+        toggle(getString(R.string.seconds), Look.SECONDS, look.seconds, ink);
+
         section(getString(R.string.clock_size), ink);
         slider(Look.CLOCK_SIZE, look.clockSize, Look.CLOCK_SIZES[0], Look.CLOCK_SIZES[1]);
         section(getString(R.string.date_size), ink);
@@ -154,6 +160,22 @@ public class MainActivity extends Activity {
         scroll.setHorizontalScrollBarEnabled(false);
         scroll.addView(row);
         page.addView(scroll);
+    }
+
+    private void toggle(String title, final String key, boolean on, int ink) {
+        Switch s = new Switch(this);
+        s.setText(title);
+        s.setTextSize(16);
+        s.setTextColor(ink);
+        s.setChecked(on);
+        s.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(CompoundButton b, boolean checked) {
+                Look.put(MainActivity.this, key, checked ? 1 : 0);
+                changed();
+            }
+        });
+        page.addView(s, rowParams(dp(8), dp(48)));
     }
 
     private GradientDrawable circle(int color, boolean chosen) {

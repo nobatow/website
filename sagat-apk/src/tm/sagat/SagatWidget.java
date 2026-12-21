@@ -18,6 +18,7 @@ public class SagatWidget extends AppWidgetProvider {
 
     static final String[] DAYS = {"Ýekşenbe", "Duşenbe", "Sişenbe", "Çarşenbe", "Penşenbe", "Anna", "Şenbe"}; // Calendar.SUNDAY is 1
     static final String[] MONTHS = {"Ýanwar", "Fewral", "Mart", "Aprel", "Maý", "Iýun", "Iýul", "Awgust", "Sentýabr", "Oktýabr", "Noýabr", "Dekabr"};
+    static final int[] CLOCKS = {R.id.clock, R.id.clock_on, R.id.clock_off};
     static final String[] SHORT = {"ÝAN", "FEW", "MAR", "APR", "MAÝ", "IÝN", "IÝL", "AWG", "SEN", "OKT", "NOÝ", "DEK"};
 
     @Override
@@ -75,13 +76,21 @@ public class SagatWidget extends AppWidgetProvider {
         int ground = look.ground();
         if (ground != Look.AUTO) views.setInt(R.id.bg, "setColorFilter", ground);
         views.setInt(R.id.bg, "setImageAlpha", Math.round(look.alpha * 2.55f));
-        if (look.clock != Look.AUTO) views.setTextColor(R.id.clock, look.clock);
+        // The blinking colon is a flipper of 2 clocks; the still one stands in its place when blinking is off.
+        views.setViewVisibility(R.id.clock, look.blink ? android.view.View.GONE : android.view.View.VISIBLE);
+        views.setViewVisibility(R.id.flipper, look.blink ? android.view.View.VISIBLE : android.view.View.GONE);
+        views.setViewVisibility(R.id.seconds, look.seconds ? android.view.View.VISIBLE : android.view.View.GONE);
+        for (int id : CLOCKS) {
+            if (look.clock != Look.AUTO) views.setTextColor(id, look.clock);
+        }
+        if (look.clock != Look.AUTO) views.setTextColor(R.id.seconds, Look.faded(look.clock, 0.7f));
         if (look.date != Look.AUTO) {
             views.setTextColor(R.id.weekday, look.date);
             views.setTextColor(R.id.month_year, Look.faded(look.date, 0.75f));
         }
         int sp = android.util.TypedValue.COMPLEX_UNIT_SP;
-        views.setTextViewTextSize(R.id.clock, sp, look.clockSize);
+        for (int id : CLOCKS) views.setTextViewTextSize(id, sp, look.clockSize);
+        views.setTextViewTextSize(R.id.seconds, sp, Math.max(12, Math.round(look.clockSize * 0.5f)));
         views.setTextViewTextSize(R.id.weekday, sp, look.dateSize);
         views.setTextViewTextSize(R.id.month_year, sp, Math.max(10, look.dateSize - 2));
         views.setTextViewTextSize(R.id.leaf_day, sp, look.leafSize);

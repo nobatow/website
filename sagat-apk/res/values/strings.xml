@@ -12,6 +12,9 @@
     <string name="date_color">Senäniň reňki</string>
     <string name="leaf_color">Kalendaryň reňki</string>
     <string name="auto">Awtomatik: telefonyň ýagty ýa-da garaňky režimine görä</string>
+    <string name="motion">Hereket</string>
+    <string name="blink">Iki nokat her sekuntda ýanyp-öçsün</string>
+    <string name="seconds">Sekuntlary görkez</string>
     <string name="clock_size">Sagadyň ululygy</string>
     <string name="date_size">Senäniň ululygy</string>
     <string name="leaf_size">Kalendaryň ululygy</string>

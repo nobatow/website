@@ -25,19 +25,52 @@
             android:layout_weight="1"
             android:orientation="vertical">
 
-            <TextClock
-                android:id="@+id/clock"
+            <!-- The time: a still clock, or a flipper between "12:34" and "12 34" so the colon blinks each second. Seconds stand beside it. -->
+            <LinearLayout
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:format24Hour="HH:mm"
-                android:format12Hour="h:mm"
-                android:textSize="48sp"
-                android:textStyle="bold"
-                android:fontFamily="sans-serif"
-                android:fontFeatureSettings="tnum"
-                android:includeFontPadding="false"
-                android:maxLines="1"
-                android:textColor="@color/ink" />
+                android:orientation="horizontal"
+                android:baselineAligned="true">
+
+                <TextClock
+                    android:id="@+id/clock"
+                    style="@style/Clock"
+                    android:format24Hour="HH:mm"
+                    android:format12Hour="h:mm" />
+
+                <ViewFlipper
+                    android:id="@+id/flipper"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:autoStart="true"
+                    android:flipInterval="1000"
+                    android:inAnimation="@anim/blink_in"
+                    android:outAnimation="@anim/blink_out"
+                    android:visibility="gone">
+
+                    <TextClock
+                        android:id="@+id/clock_on"
+                        style="@style/Clock"
+                        android:format24Hour="HH:mm"
+                        android:format12Hour="h:mm" />
+
+                    <TextClock
+                        android:id="@+id/clock_off"
+                        style="@style/Clock"
+                        android:format24Hour="HH\u2008mm"
+                        android:format12Hour="h\u2008mm" />
+                </ViewFlipper>
+
+                <TextClock
+                    android:id="@+id/seconds"
+                    style="@style/Clock"
+                    android:layout_marginStart="4dp"
+                    android:format24Hour="ss"
+                    android:format12Hour="ss"
+                    android:textSize="24sp"
+                    android:textColor="@color/soft"
+                    android:visibility="gone" />
+            </LinearLayout>
 
             <TextView
                 android:id="@+id/weekday"
