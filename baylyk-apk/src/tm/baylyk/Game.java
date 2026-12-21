@@ -253,7 +253,7 @@ public final class Game {
             return;
         }
         if (p.bot) {
-            if (Bot.wantsAsset(p, c) && lends(p, c.down)) buy(p, c);
+            if (Bot.wantsAsset(p, c) && lends(p, c.down) && !downNotOwn(p, c)) buy(p, c);
             else ui.log(p.name + " отказывается: " + c.title + ".");
             done();
             return;
@@ -264,10 +264,15 @@ public final class Game {
         a.row("r", "Первый взнос", money(c.down));
         if (c.cost > c.down) a.row("r", "Ипотека (уже учтена в доходе)", money(c.cost - c.down));
         a.row("=", "Доход в месяц", signed(c.cf));
-        addNeed(a, p, c.down, c.cf, p.cashflow());
+        if (downNotOwn(p, c)) a.row("-", "Взнос за жильё — только своими деньгами: не хватает " + money(c.down - p.cash), "нельзя");
+        else addNeed(a, p, c.down, c.cf, p.cashflow());
         a.answer = new Answer() {
             public void done(int option, int number) {
                 if (option == 0) {
+                    if (downNotOwn(p, c)) {
+                        refuseDown(p, c);
+                        return;
+                    }
                     if (!lends(p, c.down)) {
                         refuse(p, c.down);
                         return;
@@ -290,7 +295,7 @@ public final class Game {
     private void choose(final Player p, final Card c) {
         if (p.bot) {
             int how = Bot.realChoice(p, c);
-            if (how == 1 && lends(p, c.down)) buy(p, c);
+            if (how == 1 && lends(p, c.down) && !downNotOwn(p, c)) buy(p, c);
             else if (how == 2 && lends(p, c.cost)) buyForCash(p, c);
             else ui.log(p.name + " отказывается: " + c.title + ".");
             done();
@@ -314,7 +319,8 @@ public final class Game {
         a.row("r", "Кредит банка", money(loan) + (biz ? " · " + Math.round(rp.bizRate * 1000) / 10.0 + "%, 10 лет" : " · " + Math.round(rp.mortRate * 1000) / 10.0 + "%, " + rp.mortYears + " лет"));
         a.row("-", "Платёж по кредиту", signed(-bankPay));
         a.row("=", "Итог в месяц", signed(c.cf));
-        addNeed(a, p, c.down, c.cf, flow);
+        if (downNotOwn(p, c)) a.row("-", "Взнос — только своими деньгами: не хватает " + money(c.down - p.cash), "нельзя");
+        else addNeed(a, p, c.down, c.cf, flow);
 
         a.row("h", "💵 За наличные", "");
         a.row("r", "Заплатить сразу", money(c.cost));
@@ -324,6 +330,10 @@ public final class Game {
         a.answer = new Answer() {
             public void done(int option, int number) {
                 int now = option == 0 ? c.down : c.cost;
+                if (option == 0 && downNotOwn(p, c)) {
+                    refuseDown(p, c);
+                    return;
+                }
                 if (option < 2 && !lends(p, now)) {
                     refuse(p, now);
                     return;
@@ -334,6 +344,15 @@ public final class Game {
             }
         };
         ui.ask(a);
+    }
+
+    static boolean isHome(String kind) {
+        return Cards.FLAT.equals(kind) || Cards.HOUSE.equals(kind) || Cards.BLOCK.equals(kind) || Cards.GARAGE.equals(kind);
+    }
+
+    /** Where the first payment of a home loan must be the buyer's own cash, and it is not there. */
+    static boolean downNotOwn(Player p, Card c) {
+        return Region.current.ownDown && isHome(c.kind) && c.cost > c.down && p.cash < c.down;
     }
 
     /** True if the cash, with what the bank still lends, covers this sum. */
@@ -348,6 +367,12 @@ public final class Game {
                 + (p.loan > 0 ? ", а у вас уже кредит " + money(p.loan) : "") + ". Можно занять ещё " + money(canLend(p)) + ".";
         ui.log("Банк отказал: " + p.name + " не может занять столько.");
         tell(p, "🏦 Банк отказал", why);
+    }
+
+    private void refuseDown(Player p, Card c) {
+        ui.log("Банк отказал в ипотеке: " + p.name + " не хватает своих денег на первый взнос.");
+        tell(p, "🏦 Ипотеку не дали", "Первый взнос " + money(c.down) + " (" + Math.round(100.0 * c.down / c.cost) + "% цены) банк принимает только из ваших наличных, не в долг. У вас " + money(p.cash)
+                + ": не хватает " + money(c.down - p.cash) + ". Копите или продайте что-нибудь.");
     }
 
     /** If the cash does not cover what is paid at once: the bank loan for the rest, and the flow after it all. */
