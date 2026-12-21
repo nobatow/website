@@ -49,19 +49,7 @@ public class SagatWidget extends AppWidgetProvider {
         int[] ids = manager.getAppWidgetIds(new ComponentName(context, SagatWidget.class));
         if (ids == null || ids.length == 0) return;
 
-        Calendar now = Calendar.getInstance();
-        int month = now.get(Calendar.MONTH);
-        RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget);
-        views.setTextViewText(R.id.weekday, DAYS[now.get(Calendar.DAY_OF_WEEK) - 1]);
-        views.setTextViewText(R.id.month_year, MONTHS[month] + " " + now.get(Calendar.YEAR));
-        views.setTextViewText(R.id.leaf_month, SHORT[month]);
-        views.setTextViewText(R.id.leaf_day, String.valueOf(now.get(Calendar.DAY_OF_MONTH)));
-
-        // A tap opens the phone's Clock app on its alarms.
-        Intent clock = new Intent("android.intent.action.SHOW_ALARMS").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        views.setOnClickPendingIntent(R.id.root, PendingIntent.getActivity(context, 0, clock, FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
-
-        manager.updateAppWidget(ids, views);
+        manager.updateAppWidget(ids, build(context));
 
         Calendar next = Calendar.getInstance();
         next.add(Calendar.DAY_OF_MONTH, 1);
@@ -70,6 +58,54 @@ public class SagatWidget extends AppWidgetProvider {
         next.set(Calendar.SECOND, 5);
         next.set(Calendar.MILLISECOND, 0);
         alarms(context).set(AlarmManager.RTC, next.getTimeInMillis(), midnightIntent(context));
+    }
+
+    /** The widget as it shows now, with the person's colors. The app shows the same views as its preview. */
+    static RemoteViews build(Context context) {
+        Calendar now = Calendar.getInstance();
+        int month = now.get(Calendar.MONTH);
+        RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget);
+        views.setTextViewText(R.id.weekday, DAYS[now.get(Calendar.DAY_OF_WEEK) - 1]);
+        views.setTextViewText(R.id.month_year, MONTHS[month] + " " + now.get(Calendar.YEAR));
+        views.setTextViewText(R.id.leaf_month, SHORT[month]);
+        views.setTextViewText(R.id.leaf_day, String.valueOf(now.get(Calendar.DAY_OF_MONTH)));
+
+        // Colors left on AUTO keep the layout's own, which follow light and dark mode.
+        Look look = Look.of(context);
+        int ground = look.ground();
+        if (ground != Look.AUTO) views.setInt(R.id.bg, "setColorFilter", ground);
+        views.setInt(R.id.bg, "setImageAlpha", Math.round(look.alpha * 2.55f));
+        if (look.clock != Look.AUTO) views.setTextColor(R.id.clock, look.clock);
+        if (look.date != Look.AUTO) {
+            views.setTextColor(R.id.weekday, look.date);
+            views.setTextColor(R.id.month_year, Look.faded(look.date, 0.75f));
+        }
+        int sp = android.util.TypedValue.COMPLEX_UNIT_SP;
+        views.setTextViewTextSize(R.id.clock, sp, look.clockSize);
+        views.setTextViewTextSize(R.id.weekday, sp, look.dateSize);
+        views.setTextViewTextSize(R.id.month_year, sp, Math.max(10, look.dateSize - 2));
+        views.setTextViewTextSize(R.id.leaf_day, sp, look.leafSize);
+        views.setTextViewTextSize(R.id.leaf_month, sp, Math.max(10, Math.round(look.leafSize * 0.46f)));
+        if (look.leaf != Look.AUTO) {
+            views.setInt(R.id.leaf_head, "setColorFilter", look.leaf);
+            views.setTextColor(R.id.leaf_month, onColor(look.leaf));
+        }
+
+        // A tap opens the phone's Clock app on its alarms.
+        Intent clock = new Intent("android.intent.action.SHOW_ALARMS").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        views.setOnClickPendingIntent(R.id.root, PendingIntent.getActivity(context, 0, clock, FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
+        return views;
+    }
+
+    /** White or near black, whichever reads better on the color. */
+    static int onColor(int color) {
+        double l = 0.2126 * channel(android.graphics.Color.red(color)) + 0.7152 * channel(android.graphics.Color.green(color)) + 0.0722 * channel(android.graphics.Color.blue(color));
+        return (1.05 / (l + 0.05)) >= ((l + 0.05) / 0.05) ? 0xFFFFFFFF : 0xFF14171C;
+    }
+
+    private static double channel(int v) {
+        double c = v / 255.0;
+        return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
     }
 
     static AlarmManager alarms(Context context) {

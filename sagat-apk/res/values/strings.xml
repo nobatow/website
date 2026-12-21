@@ -4,5 +4,18 @@
     <string name="add">Baş ekrana goşmak</string>
     <string name="pin_asked">Telefon sorag görkezer: «Goş» (Add) düwmesine basyň.</string>
     <string name="pin_unsupported">Bu telefon widjeti programmadan goşmaga rugsat bermeýär. Aşakdaky ýoly synap görüň.</string>
-    <string name="how_to">Ýa-da el bilen goşuň:\n\n1. Baş ekranda iki barmagyňyzy bir-birine tarap ýygnaň (Huawei) ýa-da boş ýere basyp saklaň.\n2. «Widjetler» (Widgets) bölümini açyň.\n3. «Sagat» widjetini tapyp, baş ekrana süýräň.\n\nWidjete bassaňyz, telefonyňyzyň Sagat programmasy açylýar.</string>
+    <string name="ground">Yzynyň reňki</string>
+    <string name="light">Yzynyň ýagtylygy</string>
+    <string name="light_hint">Çepe: garaňkyrak, saga: ýagtyrak. «A» saýlanan bolsa işlemeýär.</string>
+    <string name="alpha">Yzynyň aýdyňlygy</string>
+    <string name="clock_color">Sagadyň reňki</string>
+    <string name="date_color">Senäniň reňki</string>
+    <string name="leaf_color">Kalendaryň reňki</string>
+    <string name="auto">Awtomatik: telefonyň ýagty ýa-da garaňky režimine görä</string>
+    <string name="clock_size">Sagadyň ululygy</string>
+    <string name="date_size">Senäniň ululygy</string>
+    <string name="leaf_size">Kalendaryň ululygy</string>
+    <string name="size_hint">Widjetiň özüni ulaltmak ýa-da kiçeltmek üçin baş ekranda oňa basyp saklaň we gyralaryny çekiň. Sagat sygmasa, ululygyny kiçeldiň.</string>
+    <string name="reset">Başdaky görnüşe gaýtarmak</string>
+    <string name="how_to">«A» – awtomatik reňk: telefon ýagty ýa-da garaňky režimde bolsa, oňa görä üýtgeýär.\n\nWidjeti el bilen goşmak:\n1. Baş ekranda iki barmagyňyzy bir-birine tarap ýygnaň (Huawei) ýa-da boş ýere basyp saklaň.\n2. «Widjetler» (Widgets) bölümini açyň.\n3. «Sagat» widjetini tapyp, baş ekrana süýräň.\n\nWidjete bassaňyz, telefonyňyzyň Sagat programmasy açylýar.</string>
 </resources>

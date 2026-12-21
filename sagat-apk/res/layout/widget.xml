@@ -1,81 +1,109 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- The ground and the leaf head are ImageViews, so the app can tint them and set their alpha and keep the round corners. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/root"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:orientation="horizontal"
-    android:gravity="center_vertical"
-    android:background="@drawable/bg"
-    android:padding="18dp">
+    android:layout_height="match_parent">
+
+    <ImageView
+        android:id="@+id/bg"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:scaleType="fitXY"
+        android:src="@drawable/bg" />
 
     <LinearLayout
-        android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        android:layout_weight="1"
-        android:orientation="vertical">
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:padding="18dp">
 
-        <TextClock
-            android:id="@+id/clock"
-            android:layout_width="wrap_content"
+        <LinearLayout
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:format24Hour="HH:mm"
-            android:format12Hour="h:mm"
-            android:textSize="48sp"
-            android:textStyle="bold"
-            android:fontFamily="sans-serif"
-            android:fontFeatureSettings="tnum"
-            android:includeFontPadding="false"
-            android:maxLines="1"
-            android:textColor="@color/ink" />
+            android:layout_weight="1"
+            android:orientation="vertical">
 
-        <TextView
-            android:id="@+id/weekday"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:textSize="17sp"
-            android:textStyle="bold"
-            android:maxLines="1"
-            android:textColor="@color/ink" />
+            <TextClock
+                android:id="@+id/clock"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:format24Hour="HH:mm"
+                android:format12Hour="h:mm"
+                android:textSize="48sp"
+                android:textStyle="bold"
+                android:fontFamily="sans-serif"
+                android:fontFeatureSettings="tnum"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:textColor="@color/ink" />
 
-        <TextView
-            android:id="@+id/month_year"
+            <TextView
+                android:id="@+id/weekday"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:textSize="17sp"
+                android:textStyle="bold"
+                android:maxLines="1"
+                android:textColor="@color/ink" />
+
+            <TextView
+                android:id="@+id/month_year"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:textSize="15sp"
+                android:maxLines="1"
+                android:textColor="@color/soft" />
+        </LinearLayout>
+
+        <LinearLayout
             android:layout_width="wrap_content"
+            android:minWidth="64dp"
             android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
-            android:textSize="15sp"
-            android:maxLines="1"
-            android:textColor="@color/soft" />
+            android:layout_marginStart="12dp"
+            android:orientation="vertical"
+            android:background="@drawable/leaf">
+
+            <FrameLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content">
+
+                <ImageView
+                    android:id="@+id/leaf_head"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:scaleType="fitXY"
+                    android:src="@drawable/leaf_head" />
+
+                <TextView
+                    android:id="@+id/leaf_month"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="10dp"
+                    android:paddingTop="3dp"
+                    android:paddingBottom="3dp"
+                    android:textSize="13sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/on_accent" />
+            </FrameLayout>
+
+            <TextView
+                android:id="@+id/leaf_day"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:paddingTop="4dp"
+                android:paddingBottom="6dp"
+                android:textSize="28sp"
+                android:textStyle="bold"
+                android:textColor="@color/leaf_ink" />
+        </LinearLayout>
     </LinearLayout>
-
-    <LinearLayout
-        android:layout_width="64dp"
-        android:layout_height="wrap_content"
-        android:layout_marginStart="12dp"
-        android:orientation="vertical"
-        android:background="@drawable/leaf">
-
-        <TextView
-            android:id="@+id/leaf_month"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center"
-            android:paddingTop="3dp"
-            android:paddingBottom="3dp"
-            android:background="@drawable/leaf_head"
-            android:textSize="13sp"
-            android:textStyle="bold"
-            android:textColor="@color/on_accent" />
-
-        <TextView
-            android:id="@+id/leaf_day"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center"
-            android:paddingTop="4dp"
-            android:paddingBottom="6dp"
-            android:textSize="28sp"
-            android:textStyle="bold"
-            android:textColor="@color/leaf_ink" />
-    </LinearLayout>
-</LinearLayout>
+</FrameLayout>
