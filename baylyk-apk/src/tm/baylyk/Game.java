@@ -24,6 +24,9 @@ public final class Game {
         void waitForRoll();
 
         void over(Player winner);
+
+        /** A turn starts and nothing waits: a good moment to save. */
+        void save();
     }
 
     public interface Answer {
@@ -85,10 +88,17 @@ public final class Game {
         startTurn();
     }
 
+    /** Goes on with a game that was read from a save: its turn starts again. */
+    void resume() {
+        ui.log("Игра продолжается: раунд " + round + ", ходит " + current().name + ".");
+        startTurn();
+    }
+
     private void startTurn() {
         if (finished) return;
         Player p = current();
         ui.changed();
+        ui.save();
         if (p.skip > 0) {
             p.skip--;
             ui.log(p.name + " ищет работу и пропускает ход.");

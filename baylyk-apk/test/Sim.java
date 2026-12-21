@@ -26,6 +26,7 @@ public class Sim {
                 public void ask(Game.Ask a) { throw new IllegalStateException("a bot game asked a person"); }
                 public void waitForRoll() { throw new IllegalStateException("no person here"); }
                 public void over(Player winner) { }
+                public void save() { }
             });
             int n = 2 + g % 2;
             for (int i = 0; i < n; i++) game.players.add(new Player("Бот " + i, true, 0, Region.current.jobs[rnd.nextInt(Region.current.jobs.length)]));

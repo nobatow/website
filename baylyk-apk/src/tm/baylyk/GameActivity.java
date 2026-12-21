@@ -19,6 +19,8 @@ import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Random;
 
 import static tm.baylyk.Model.money;
@@ -38,12 +40,13 @@ public class GameActivity extends Activity implements Game.Listener {
     private Button roll, money;
     private ScrollView logScroll;
     private boolean alive = true;
+    private final List<String> lines = new ArrayList<String>();
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         buildScreen();
-        chooseRegion();
+        offerSavedGame();
     }
 
     @Override
@@ -119,6 +122,49 @@ public class GameActivity extends Activity implements Game.Listener {
 
     // ---- Start
 
+    // ---- Saving: the game is written at the start of each turn and read when the app opens.
+
+    private android.content.SharedPreferences store() {
+        return getSharedPreferences("save", MODE_PRIVATE);
+    }
+
+    public void save() {
+        if (game == null || game.finished) return;
+        store().edit().putString("game", Save.write(game, Save.lastLines(lines, 60))).apply();
+    }
+
+    private void forget() {
+        store().edit().remove("game").apply();
+    }
+
+    private void offerSavedGame() {
+        final List<String> oldLog = new ArrayList<String>();
+        final Game saved = Save.read(store().getString("game", null), new Random(), this, oldLog);
+        if (saved == null) {
+            chooseRegion();
+            return;
+        }
+        Player me = saved.human();
+        new AlertDialog.Builder(this).setTitle("Продолжить игру?").setCancelable(false)
+                .setMessage(Region.current.name + ", раунд " + saved.round + ".\nВы — " + me.job.name.toLowerCase() + ", наличные " + money(me.cash) + ", пассивный доход " + money(me.passive()) + " из " + money(me.expenses()) + ".")
+                .setPositiveButton("Продолжить", new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface d, int which) {
+                        game = saved;
+                        board.setGame(game);
+                        log.setText("");
+                        lines.clear();
+                        for (String l : oldLog) log(l);
+                        game.resume();
+                    }
+                })
+                .setNegativeButton("Новая игра", new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface d, int which) {
+                        forget();
+                        chooseRegion();
+                    }
+                }).show();
+    }
+
     private void chooseRegion() {
         final String[] names = new String[Region.ALL.length];
         for (int i = 0; i < names.length; i++) names[i] = Region.ALL[i].name;
@@ -163,12 +209,15 @@ public class GameActivity extends Activity implements Game.Listener {
         for (int i = 0; i < botCount; i++) game.players.add(new Player(BOT_NAMES[i], true, COLORS[i + 1], Region.current.jobs[rnd.nextInt(Region.current.jobs.length)]));
         board.setGame(game);
         log.setText("");
+        lines.clear();
         game.start();
     }
 
     // ---- Game.Listener
 
     public void log(String line) {
+        lines.add(line);
+        if (lines.size() > 200) lines.remove(0);
         log.append((log.length() > 0 ? "\n" : "") + "• " + line);
         handler.post(new Runnable() {
             public void run() {
@@ -244,6 +293,7 @@ public class GameActivity extends Activity implements Game.Listener {
 
     public void over(Player winner) {
         roll.setEnabled(false);
+        forget();
         String msg = winner.bot
                 ? winner.name + " первым вышел к финансовой свободе за " + game.round + " раундов.\nВаш пассивный доход: " + money(game.human().passive()) + " из " + money(game.human().expenses()) + "."
                 : "Вы финансово свободны! Пассивный доход " + money(winner.passive()) + " больше всех расходов " + money(winner.expenses()) + ".\nРаундов: " + game.round + ".";
@@ -323,6 +373,23 @@ public class GameActivity extends Activity implements Game.Listener {
                 });
             }
         }
+        Button restart = button("Начать новую игру", false);
+        restart.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                new AlertDialog.Builder(GameActivity.this).setTitle("Начать новую игру?").setMessage("Текущая игра будет потеряна.")
+                        .setPositiveButton("Начать заново", new DialogInterface.OnClickListener() {
+                            public void onClick(DialogInterface x, int which) {
+                                d.dismiss();
+                                handler.removeCallbacksAndMessages(null);
+                                game.finished = true;
+                                forget();
+                                chooseRegion();
+                            }
+                        })
+                        .setNegativeButton("Отмена", null).show();
+            }
+        });
+        box.addView(restart, params(dp(20), dp(48)));
         d.show();
     }
 
@@ -333,6 +400,7 @@ public class GameActivity extends Activity implements Game.Listener {
         b.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
                 r.run();
+                save();
                 d.dismiss();
                 showFinances();
             }

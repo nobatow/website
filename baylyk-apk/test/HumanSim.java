@@ -31,6 +31,7 @@ public class HumanSim {
                     queue.add(new Runnable() { public void run() { box[0].roll(); } });
                 }
                 public void over(Player winner) { }
+                public void save() { }
             });
             box[0] = game;
             game.players.add(new Player("Вы", false, 0, Region.current.jobs[g % Region.current.jobs.length]));

@@ -1,0 +1,99 @@
+package tm.baylyk;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+
+/**
+ * Writes a game to text and reads it back. A game is saved at the start of a turn, when nothing waits for anyone,
+ * so a read game goes on with that turn. The decks are shuffled anew. One line per thing, fields split by tabs.
+ */
+final class Save {
+    private Save() {
+    }
+
+    static final String VERSION = "baylyk 1";
+
+    static String write(Game g, List<String> log) {
+        StringBuilder b = new StringBuilder(VERSION).append('\n');
+        line(b, "region", indexOf(Region.current));
+        line(b, "game", g.turn, g.round, g.lastDice);
+        for (Player p : g.players) {
+            line(b, "player", p.name, p.bot ? 1 : 0, p.color, jobIndex(p.job), p.cash, p.children, p.loan, p.pos, p.skip, p.charity,
+                    p.homePaid ? 1 : 0, p.carPaid ? 1 : 0, p.cardPaid ? 1 : 0);
+            for (Asset a : p.assets) line(b, "asset", a.name, a.kind, a.cost, a.down, a.mortgage, a.cf);
+            for (Map.Entry<String, int[]> e : p.stocks.entrySet()) if (e.getValue()[0] > 0) line(b, "stock", e.getKey(), e.getValue()[0], e.getValue()[1]);
+        }
+        for (String l : log) line(b, "log", l);
+        return b.toString();
+    }
+
+    /** The saved game, or null if the text is not a whole save of this version. The log lines go into log. */
+    static Game read(String text, Random rnd, Game.Listener ui, List<String> log) {
+        if (text == null || !text.startsWith(VERSION + "\n")) return null;
+        try {
+            String[] lines = text.split("\n");
+            Game g = null;
+            Player p = null;
+            int[] head = null;
+            for (int i = 1; i < lines.length; i++) {
+                String[] f = lines[i].split("\t", -1);
+                if (f[0].equals("region")) {
+                    Region.current = Region.ALL[Integer.parseInt(f[1])];
+                    g = new Game(rnd, ui);
+                } else if (f[0].equals("game")) {
+                    head = new int[]{Integer.parseInt(f[1]), Integer.parseInt(f[2]), Integer.parseInt(f[3])};
+                } else if (f[0].equals("player")) {
+                    p = new Player(f[1], f[2].equals("1"), Integer.parseInt(f[3]), Region.current.jobs[Integer.parseInt(f[4])]);
+                    p.cash = Integer.parseInt(f[5]);
+                    p.children = Integer.parseInt(f[6]);
+                    p.loan = Integer.parseInt(f[7]);
+                    p.pos = Integer.parseInt(f[8]);
+                    p.skip = Integer.parseInt(f[9]);
+                    p.charity = Integer.parseInt(f[10]);
+                    p.homePaid = f[11].equals("1");
+                    p.carPaid = f[12].equals("1");
+                    p.cardPaid = f[13].equals("1");
+                    g.players.add(p);
+                } else if (f[0].equals("asset")) {
+                    p.assets.add(new Asset(f[1], f[2], Integer.parseInt(f[3]), Integer.parseInt(f[4]), Integer.parseInt(f[5]), Integer.parseInt(f[6])));
+                } else if (f[0].equals("stock")) {
+                    p.stocks.put(f[1], new int[]{Integer.parseInt(f[2]), Integer.parseInt(f[3])});
+                } else if (f[0].equals("log")) {
+                    log.add(f[1]);
+                }
+            }
+            if (g == null || head == null || g.players.size() < 2 || head[0] >= g.players.size()) return null;
+            g.turn = head[0];
+            g.round = head[1];
+            g.lastDice = head[2];
+            return g;
+        } catch (RuntimeException e) {
+            return null; // a broken save: start a new game
+        }
+    }
+
+    private static void line(StringBuilder b, Object... fields) {
+        for (int i = 0; i < fields.length; i++) {
+            if (i > 0) b.append('\t');
+            b.append(String.valueOf(fields[i]).replace('\t', ' ').replace('\n', ' '));
+        }
+        b.append('\n');
+    }
+
+    private static int indexOf(Region r) {
+        for (int i = 0; i < Region.ALL.length; i++) if (Region.ALL[i] == r) return i;
+        return 0;
+    }
+
+    private static int jobIndex(Profession job) {
+        Profession[] all = Region.current.jobs;
+        for (int i = 0; i < all.length; i++) if (all[i] == job) return i;
+        return 0;
+    }
+
+    static List<String> lastLines(List<String> log, int n) {
+        return new ArrayList<String>(log.subList(Math.max(0, log.size() - n), log.size()));
+    }
+}

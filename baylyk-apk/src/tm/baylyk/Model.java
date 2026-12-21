@@ -135,6 +135,15 @@ final class Asset {
     final int cost, down, mortgage;
     int cf;
 
+    Asset(String name, String kind, int cost, int down, int mortgage, int cf) {
+        this.name = name;
+        this.kind = kind;
+        this.cost = cost;
+        this.down = down;
+        this.mortgage = mortgage;
+        this.cf = cf;
+    }
+
     Asset(Card c) {
         name = c.title;
         kind = c.kind;
