@@ -1,0 +1,195 @@
+package tm.baylyk;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * The hard mode: real prices, real rents and real mortgage terms of each country. A home bought with a mortgage often
+ * loses money each month, as it does in life; bought for cash it brings the rent. Businesses bring what such a business
+ * may earn. The numbers are rounded estimates from listings and bank terms, late 2026.
+ */
+final class Real {
+    private Real() {
+    }
+
+    /** True for the hard mode with real prices. Set before a Game is made. */
+    static boolean on;
+
+    static final class Estate {
+        final String title, kind, text;
+        final long price;
+        final int rent; // a month, before costs
+
+        Estate(String title, String kind, long price, int rent, String text) {
+            this.title = title;
+            this.kind = kind;
+            this.price = price;
+            this.rent = rent;
+            this.text = text;
+        }
+    }
+
+    static final class Params {
+        final double priceLevel, mortRate, downShare, upkeep, bizRate;
+        final int mortYears;
+        final String terms;
+        final Estate[] small, big;
+
+        Params(double priceLevel, double mortRate, int mortYears, double downShare, double upkeep, double bizRate, String terms, Estate[] small, Estate[] big) {
+            this.priceLevel = priceLevel;
+            this.mortRate = mortRate;
+            this.mortYears = mortYears;
+            this.downShare = downShare;
+            this.upkeep = upkeep;
+            this.bizRate = bizRate;
+            this.terms = terms;
+            this.small = small;
+            this.big = big;
+        }
+    }
+
+    // In the order of Region.ALL: USA, Russia, Turkmenistan, Europe.
+    static final Params[] ALL = {
+            new Params(1, 0.0765, 30, 0.25, 0.30, 0.105,
+                    "ипотека на жильё для сдачи 7,65% на 30 лет, взнос 25%; налоги, страховка и ремонт — около 30% аренды; кредит на бизнес 10,5% на 10 лет",
+                    new Estate[]{
+                            new Estate("Квартира-студия", Cards.FLAT, 220000, 1600, "Небольшая квартира в спальном районе."),
+                            new Estate("2-комнатная квартира", Cards.FLAT, 300000, 2100, "Квартира рядом с колледжем, её всегда снимают."),
+                            new Estate("Дом 3 спальни", Cards.HOUSE, 380000, 2500, "Дом в спокойном районе, семья готова снять."),
+                            new Estate("Бокс для хранения", Cards.GARAGE, 15000, 150, "Люди платят, чтобы хранить вещи."),
+                            new Estate("Участок земли", Cards.LAND, 60000, 0, "Земля дохода не приносит, но может подорожать.")},
+                    new Estate[]{
+                            new Estate("Дуплекс", Cards.HOUSE, 520000, 3800, "Дом на две семьи, обе половины сданы."),
+                            new Estate("Дом на 4 квартиры", Cards.BLOCK, 900000, 6800, "Четыре квартиры с отдельными входами."),
+                            new Estate("Дом на 6 квартир", Cards.BLOCK, 1350000, 10200, "Все квартиры сданы.")}),
+            new Params(15, 0.184, 20, 0.20, 0.15, 0.22,
+                    "рыночная ипотека 18,4% на 20 лет, взнос 20%; коммуналка и ремонт — около 15% аренды; кредит на бизнес 22% на 10 лет",
+                    new Estate[]{
+                            new Estate("1-комнатная квартира", Cards.FLAT, 6000000, 30000, "Квартира в большом городе, недалеко от метро."),
+                            new Estate("2-комнатная квартира", Cards.FLAT, 8500000, 40000, "Квартира в новом доме, есть арендаторы."),
+                            new Estate("Дом в пригороде", Cards.HOUSE, 10000000, 45000, "Дом с участком, семья хочет снять надолго."),
+                            new Estate("Гараж", Cards.GARAGE, 600000, 5000, "Кирпичный гараж в кооперативе."),
+                            new Estate("Участок", Cards.LAND, 1000000, 0, "Земля дохода не приносит, но может подорожать.")},
+                    new Estate[]{
+                            new Estate("Квартира в столице", Cards.FLAT, 18000000, 75000, "Престижный район, дорогая аренда."),
+                            new Estate("Дом на 4 семьи", Cards.BLOCK, 30000000, 160000, "Четыре квартиры, все сданы."),
+                            new Estate("Доходный дом на 6 квартир", Cards.BLOCK, 45000000, 240000, "Все квартиры сданы.")}),
+            new Params(0.6, 0.07, 10, 0.30, 0.10, 0.07,
+                    "ипотека до 70% цены на 10 лет под 7%, взнос 30%; коммуналка и ремонт — около 10% аренды; кредит на бизнес 7% на 10 лет",
+                    new Estate[]{
+                            new Estate("1-комнатная квартира", Cards.FLAT, 800000, 4000, "Квартира в Ашхабаде, рядом школа и рынок."),
+                            new Estate("2-комнатная квартира", Cards.FLAT, 1100000, 6000, "Квартира в новом доме, арендаторы уже есть."),
+                            new Estate("Дом с участком", Cards.HOUSE, 1500000, 7000, "Дом с двором, семья хочет снять надолго."),
+                            new Estate("Гараж", Cards.GARAGE, 60000, 400, "Гараж рядом с домами, сосед ищет, где ставить машину."),
+                            new Estate("Участок под дом", Cards.LAND, 150000, 0, "Земля дохода не приносит, но может подорожать.")},
+                    new Estate[]{
+                            new Estate("3-комнатная в центре", Cards.FLAT, 2000000, 10000, "Большая квартира в центре, дорогая аренда."),
+                            new Estate("Дом на 4 семьи", Cards.BLOCK, 4000000, 22000, "Четыре квартиры, все сданы."),
+                            new Estate("Доходный дом на 6 квартир", Cards.BLOCK, 6000000, 33000, "Все квартиры сданы.")}),
+            new Params(0.9, 0.041, 25, 0.20, 0.20, 0.07,
+                    "ипотека 4,1% на 25 лет, взнос 20%; налоги, управление и ремонт — около 20% аренды; кредит на бизнес 7% на 10 лет",
+                    new Estate[]{
+                            new Estate("1-комнатная квартира", Cards.FLAT, 220000, 850, "Квартира в большом городе."),
+                            new Estate("2-комнатная квартира", Cards.FLAT, 320000, 1200, "Квартира рядом с университетом."),
+                            new Estate("Дом", Cards.HOUSE, 450000, 1700, "Дом с садом в пригороде."),
+                            new Estate("Гараж", Cards.GARAGE, 25000, 100, "Место в подземном гараже."),
+                            new Estate("Участок", Cards.LAND, 80000, 0, "Земля дохода не приносит, но может подорожать.")},
+                    new Estate[]{
+                            new Estate("Квартира в центре", Cards.FLAT, 600000, 2000, "Престижный район, дорогая аренда."),
+                            new Estate("Дом на 4 семьи", Cards.BLOCK, 1100000, 4200, "Четыре квартиры, все сданы."),
+                            new Estate("Дом на 6 квартир", Cards.BLOCK, 1600000, 6300, "Все квартиры сданы.")}),
+    };
+
+    static Params params() {
+        for (int i = 0; i < Region.ALL.length; i++) if (Region.ALL[i] == Region.current) return ALL[i];
+        return ALL[0];
+    }
+
+    /** A month's payment on a loan paid off evenly over the years. */
+    static int pmt(double principal, double annualRate, int years) {
+        double r = annualRate / 12;
+        int n = years * 12;
+        return (int) Math.ceil(principal * r / (1 - Math.pow(1 + r, -n)));
+    }
+
+    /** A home: bought with a mortgage (the payment comes off the rent) or for cash (all the rent, less costs). */
+    static Card estate(Params p, Estate e) {
+        Card c = new Card();
+        c.type = Card.ASSET;
+        c.title = e.title;
+        c.kind = e.kind;
+        c.text = e.text + (e.rent > 0 ? " Аренда " + Model.money(e.rent) + " в месяц." : "");
+        c.cost = (int) e.price;
+        int net = (int) Math.round(e.rent * (1 - p.upkeep));
+        if (e.rent == 0) {
+            c.down = c.cost;
+            c.cf = 0;
+            return c;
+        }
+        c.down = Model.nice(e.price * p.downShare);
+        c.cf = net - pmt(c.cost - c.down, p.mortRate, p.mortYears);
+        c.cashCf = net;
+        c.choice = true;
+        return c;
+    }
+
+    /** A business, priced in dollars and turned into this money at the level of local wages (priceLevel). With financed, 70% may come from a bank loan. */
+    static Card business(Params p, String title, double usd, double usdProfit, boolean financed, String text) {
+        Card c = new Card();
+        c.type = Card.ASSET;
+        c.title = title;
+        c.kind = Cards.BIZ;
+        c.text = text;
+        c.cost = Model.nice(usd * p.priceLevel);
+        int profit = Model.nice(usdProfit * p.priceLevel);
+        if (!financed) {
+            c.down = c.cost;
+            c.cf = profit;
+            return c;
+        }
+        c.down = Model.nice(c.cost * 0.3);
+        c.cf = profit - pmt(c.cost - c.down, p.bizRate, 10);
+        c.cashCf = profit;
+        c.choice = true;
+        return c;
+    }
+
+    static List<Card> small() {
+        Params p = params();
+        List<Card> list = new ArrayList<Card>();
+        for (Estate e : p.small) list.add(estate(p, e));
+        list.add(business(p, "Кофейный фургон", 60000, 1800, true, "Готовый фургон с кофемашиной у бизнес-центра."));
+        list.add(business(p, "Торговые автоматы", 15000, 450, true, "Три автомата со снеками в офисах."));
+        list.add(business(p, "Доля в ремонте телефонов", 25000, 700, true, "Знакомый мастер ищет партнёра."));
+        list.add(business(p, "Химчистка ковров", 80000, 2200, true, "Фургон, оборудование и постоянные клиенты."));
+        for (Card c : Cards.small()) if (c.type == Card.STOCK || c.type == Card.SPLIT) list.add(c.in(Region.current));
+        return list;
+    }
+
+    static List<Card> big() {
+        Params p = params();
+        List<Card> list = new ArrayList<Card>();
+        for (Estate e : p.big) list.add(estate(p, e));
+        list.add(business(p, "Автомойка", 1200000, 26000, true, "Работает без выходных, есть персонал."));
+        list.add(business(p, "Кафе", 400000, 8500, true, "Популярное кафе в центре, владелец уходит на пенсию."));
+        list.add(business(p, "Пекарня", 300000, 6500, true, "Свежий хлеб каждое утро, очередь с 7 утра."));
+        list.add(business(p, "Тепличная ферма", 600000, 12500, true, "Овощи круглый год, сеть магазинов уже покупает."));
+        list.add(business(p, "Склад под аренду", 2000000, 17000, true, "Логистическая компания арендует на 5 лет."));
+        list.add(business(p, "Доля в торговом центре", 100000, 900, false, "Небольшая доля, доход приходит каждый месяц."));
+        list.add(business(p, "Мотель на 12 номеров", 2500000, 50000, true, "У трассы, рядом туристические места."));
+        return list;
+    }
+
+    /** In the hard mode a buyer offers a share of what the asset cost, not a fixed sum. */
+    static double marketMult(String title) {
+        if (title.contains("упали") || title.contains("дешевеют")) return 0.85;
+        if (title.contains("землю")) return 1.8;
+        if (title.contains("бизнес")) return 1.5;
+        if (title.contains("многоквартирный") || title.contains("отелей") || title.contains("бокс")) return 1.25;
+        return 1.15;
+    }
+
+    static String intro() {
+        return "Реальный режим: настоящие цены и аренда, " + params().terms + ". Квартира с ипотекой часто приносит убыток, за наличные — аренду. Будет долго и трудно.";
+    }
+}

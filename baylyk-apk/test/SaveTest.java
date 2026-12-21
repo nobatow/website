@@ -10,7 +10,9 @@ public class SaveTest {
     public static void main(String[] args) {
         int checked = 0;
         for (int g = 0; g < 200; g++) {
+            final int g2 = g;
             Region.current = Region.ALL[g % Region.ALL.length];
+            Real.on = g % 8 >= 4;
             final ArrayDeque<Runnable> queue = new ArrayDeque<Runnable>();
             final List<String> log = new ArrayList<String>();
             final Game[] box = new Game[1];
@@ -28,7 +30,7 @@ public class SaveTest {
                     Game read = Save.read(text, new Random(1), this, new ArrayList<String>());
                     if (read == null) throw new IllegalStateException("could not read:\n" + text);
                     String again = Save.write(read, Save.lastLines(log, 40));
-                    if (!again.equals(text) || Region.current != before) throw new IllegalStateException("differs:\n" + text + "\n---\n" + again);
+                    if (!again.equals(text) || Region.current != before || Real.on != (g2 % 8 >= 4)) throw new IllegalStateException("differs:\n" + text + "\n---\n" + again);
                     count[0]++;
                 }
             };

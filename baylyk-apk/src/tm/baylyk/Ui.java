@@ -23,8 +23,24 @@ import android.widget.TextView;
 
 /** The look of the app: colors, cards, rows, pills, chips, a progress meter and bottom-sheet dialogs. */
 final class Ui {
-    static final int BG = 0xFFF3F5F9, CARD = 0xFFFFFFFF, INK = 0xFF14171C, SOFT = 0xFF5B6270, MUTED = 0xFF8A909C, LINE = 0xFFE4E8EE;
-    static final int ACCENT = 0xFF2F6FE4, ACCENT_SOFT = 0xFFE7EFFD, GREEN = 0xFF17915A, GREEN_SOFT = 0xFFE3F4EB, RED = 0xFFD04343, RED_SOFT = 0xFFFBE9E9;
+    // The palette; dark() switches it. Views made after the switch take the new colors.
+    static int BG, CARD, INK, SOFT, MUTED, LINE, ACCENT, ACCENT_SOFT, GREEN, GREEN_SOFT, RED, RED_SOFT;
+    static boolean isDark;
+
+    static {
+        dark(false);
+    }
+
+    static void dark(boolean on) {
+        isDark = on;
+        if (on) {
+            BG = 0xFF0F1115; CARD = 0xFF1B1E25; INK = 0xFFF2F4F7; SOFT = 0xFFAEB4BF; MUTED = 0xFF80878F; LINE = 0xFF2C313A;
+            ACCENT = 0xFF6B96FF; ACCENT_SOFT = 0xFF1E2A44; GREEN = 0xFF45D08A; GREEN_SOFT = 0xFF163325; RED = 0xFFFF7070; RED_SOFT = 0xFF3B1F22;
+        } else {
+            BG = 0xFFF3F5F9; CARD = 0xFFFFFFFF; INK = 0xFF14171C; SOFT = 0xFF5B6270; MUTED = 0xFF8A909C; LINE = 0xFFE4E8EE;
+            ACCENT = 0xFF2F6FE4; ACCENT_SOFT = 0xFFE7EFFD; GREEN = 0xFF17915A; GREEN_SOFT = 0xFFE3F4EB; RED = 0xFFD04343; RED_SOFT = 0xFFFBE9E9;
+        }
+    }
     static final int PRIMARY = 0, SECONDARY = 1, DANGER = 2, GHOST = 3;
 
     private final Context c;
@@ -106,7 +122,7 @@ final class Ui {
     void style(Button b, int style) {
         if (style == PRIMARY) {
             b.setBackground(round(ACCENT, 26, 0));
-            b.setTextColor(Color.WHITE);
+            b.setTextColor(isDark ? 0xFF0F1115 : Color.WHITE);
         } else if (style == DANGER) {
             b.setBackground(round(RED_SOFT, 26, 0));
             b.setTextColor(RED);
@@ -210,7 +226,7 @@ final class Ui {
 
     /** A full screen page with a back arrow and a title. */
     Dialog page(String heading, View content) {
-        final Dialog d = new Dialog(c, android.R.style.Theme_Material_Light_NoActionBar);
+        final Dialog d = new Dialog(c, isDark ? android.R.style.Theme_Material_NoActionBar : android.R.style.Theme_Material_Light_NoActionBar);
         LinearLayout root = column();
         root.setBackgroundColor(BG);
         LinearLayout bar = row();

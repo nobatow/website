@@ -17,6 +17,7 @@ final class Save {
 
     static String write(Game g, List<String> log) {
         StringBuilder b = new StringBuilder(VERSION).append('\n');
+        if (Real.on) line(b, "mode", "real"); // before the region: the decks are made from both
         line(b, "region", indexOf(Region.current));
         line(b, "game", g.turn, g.round, g.lastDice);
         for (Player p : g.players) {
@@ -37,9 +38,12 @@ final class Save {
             Game g = null;
             Player p = null;
             int[] head = null;
+            Real.on = false;
             for (int i = 1; i < lines.length; i++) {
                 String[] f = lines[i].split("\t", -1);
-                if (f[0].equals("region")) {
+                if (f[0].equals("mode")) {
+                    Real.on = f[1].equals("real");
+                } else if (f[0].equals("region")) {
                     Region.current = Region.ALL[Integer.parseInt(f[1])];
                     g = new Game(rnd, ui);
                 } else if (f[0].equals("game")) {

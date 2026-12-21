@@ -45,8 +45,9 @@ public class GameActivity extends Activity implements Game.Listener {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         ui = new Ui(this);
-        getWindow().setStatusBarColor(BG);
-        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
+        String theme = store().getString("theme", "system");
+        boolean nightSystem = (getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+        Ui.dark(theme.equals("dark") || (theme.equals("system") && nightSystem));
         buildScreen();
         offerSavedGame();
     }
@@ -60,7 +61,22 @@ public class GameActivity extends Activity implements Game.Listener {
 
     // ---- The main screen
 
+    /** Switches light and dark, keeps the choice, and draws the screen again with the same game. */
+    private void toggleTheme() {
+        Ui.dark(!Ui.isDark);
+        store().edit().putString("theme", Ui.isDark ? "dark" : "light").apply();
+        buildScreen();
+        if (game != null) {
+            board.setGame(game);
+            for (String l : lines) log.append((log.length() > 0 ? "\n" : "") + "• " + l);
+            changed();
+        }
+    }
+
     private void buildScreen() {
+        getWindow().setStatusBarColor(BG);
+        getWindow().setNavigationBarColor(BG);
+        getWindow().getDecorView().setSystemUiVisibility(Ui.isDark ? 0 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
         LinearLayout root = ui.column();
         root.setBackgroundColor(BG);
         root.setPadding(ui.dp(12), ui.dp(8), ui.dp(12), ui.dp(12));
@@ -70,6 +86,14 @@ public class GameActivity extends Activity implements Game.Listener {
         head.addView(ui.text("Путь к богатству", 21, INK, true), ui.weight(1, ViewGroup.LayoutParams.WRAP_CONTENT));
         region = ui.chip("", SOFT, CARD);
         head.addView(region);
+        Button theme = ui.button(Ui.isDark ? "☀️" : "🌙", GHOST);
+        theme.setTextSize(18);
+        theme.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                toggleTheme();
+            }
+        });
+        head.addView(theme, new LinearLayout.LayoutParams(ui.dp(44), ui.dp(40)));
         root.addView(head);
 
         LinearLayout boardCard = ui.card();
@@ -200,10 +224,34 @@ public class GameActivity extends Activity implements Game.Listener {
                 public void run() {
                     d.dismiss();
                     Region.current = r;
-                    chooseJob();
+                    chooseMode();
                 }
             });
         }
+        d.show();
+    }
+
+    private void chooseMode() {
+        LinearLayout box = ui.column();
+        box.addView(ui.text(Region.current.flag + " Какой режим?", 20, INK, true));
+        final Dialog d = ui.sheet(box, false);
+        option(box, "😊", "Обычный", "выгодные сделки ниже рынка, партия на 30–45 раундов", new Runnable() {
+            public void run() {
+                d.dismiss();
+                Real.on = false;
+                chooseJob();
+            }
+        });
+        Real.on = true;
+        String terms = Real.params().terms;
+        Real.on = false;
+        option(box, "🔥", "Реальный (трудно)", "настоящие цены, аренда и ипотека: " + terms + ". Квартира в кредит часто в убыток, партия намного дольше", new Runnable() {
+            public void run() {
+                d.dismiss();
+                Real.on = true;
+                chooseJob();
+            }
+        });
         d.show();
     }
 
@@ -309,7 +357,7 @@ public class GameActivity extends Activity implements Game.Listener {
 
     public void changed() {
         board.invalidate();
-        region.setText(Region.current.flag + " " + Region.current.name);
+        region.setText(Region.current.flag + " " + Region.current.name + (Real.on ? " · 🔥" : ""));
         Player p = game.human();
         int expenses = p.expenses(), cf = p.cashflow();
         who.setText("Вы · " + p.job.name);

@@ -10,6 +10,7 @@ public class HumanSim {
         int games = 500, asks = 0, finished = 0;
         for (int g = 0; g < games; g++) {
             Region.current = Region.ALL[g % Region.ALL.length];
+            Real.on = g % 8 >= 4;
             final ArrayDeque<Runnable> queue = new ArrayDeque<Runnable>();
             final Random rnd = new Random(1000 + g), taps = new Random(g);
             final Game[] box = new Game[1];

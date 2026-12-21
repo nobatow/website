@@ -150,12 +150,17 @@ final class Asset {
     }
 
     Asset(Card c) {
+        this(c, false);
+    }
+
+    /** Bought for cash: no mortgage, and the whole income of the card. */
+    Asset(Card c, boolean forCash) {
         name = c.title;
         kind = c.kind;
         cost = c.cost;
-        down = c.down;
-        mortgage = c.cost - c.down;
-        cf = c.cf;
+        down = forCash ? c.cost : c.down;
+        mortgage = forCash ? 0 : c.cost - c.down;
+        cf = forCash ? c.cashCf : c.cf;
     }
 }
 
@@ -231,6 +236,8 @@ final class Card {
     int type;
     String title, text, kind, ticker;
     int cost, down, cf, price, amount, base; // base: the price in dollars, for the bots' rules on stocks
+    boolean choice; // the real mode: may be bought with a mortgage (cf) or for cash (cashCf)
+    int cashCf;
     double mult;
     boolean reverse;
 
@@ -244,6 +251,8 @@ final class Card {
         c.ticker = ticker;
         c.mult = mult;
         c.reverse = reverse;
+        c.choice = choice;
+        c.cashCf = r.amount(cashCf);
         c.cost = r.amount(cost);
         c.down = r.amount(down);
         c.cf = r.amount(cf);
@@ -335,6 +344,13 @@ final class Deck {
     private final List<Card> cards;
     private final Random rnd;
     private int next;
+
+    /** Cards already in the money of the region. */
+    Deck(List<Card> cards, Random rnd) {
+        this.cards = new ArrayList<Card>(cards);
+        this.rnd = rnd;
+        Collections.shuffle(this.cards, rnd);
+    }
 
     Deck(List<Card> cards, Region region, Random rnd) {
         this.cards = new ArrayList<Card>();

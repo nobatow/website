@@ -22,6 +22,17 @@ final class Bot {
         return p.cashflow() + c.cf - Player.paymentFor(loan) > 0 && loan <= c.cf * 36;
     }
 
+    /** The real mode: 1 with a loan, 2 for cash, 0 no. A loan only if the month still ends above 0. */
+    static int realChoice(Player p, Card c) {
+        if (c.cashCf > 0 && p.cash - c.cost > cushion(p)) return 2;
+        if (c.cf > 0 && wantsAsset(p, c)) return 1;
+        if (c.cashCf > 0) {
+            int loan = Game.roundUp(c.cost - (p.cash - cushion(p)));
+            if (p.cashflow() + c.cashCf - Player.paymentFor(loan) > 0 && loan <= c.cashCf * 36) return 2;
+        }
+        return 0;
+    }
+
     /** Shares to buy (above 0), to sell (below 0), or 0. */
     static int stockMove(Player p, Card c) {
         if (sellsStock(p, c)) return -p.shares(c.ticker);

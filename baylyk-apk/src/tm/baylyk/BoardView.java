@@ -62,16 +62,16 @@ final class BoardView extends View {
 
         // The middle: a soft field with the round, whose turn, and the dice.
         r.set(pad + cell + gap * 3, pad + cell + gap * 3, pad + cell * 6 - gap * 3, pad + cell * 6 - gap * 3);
-        fill.setColor(0xFFF3F5F9);
+        fill.setColor(Ui.BG);
         canvas.drawRoundRect(r, dp(18), dp(18), fill);
         if (game == null) return;
 
         float mx = getWidth() / 2f, top = r.top + dp(30);
         Paint t = new Paint(text);
         Player p = game.current();
-        t.setColor(0xFF8A909C);
+        t.setColor(Ui.MUTED);
         t.setTextSize(dp(13));
-        canvas.drawText(Region.current.flag + "  " + Region.current.name + " · раунд " + game.round, mx, top, t);
+        canvas.drawText(Region.current.flag + "  " + (Real.on ? "реальный · " : "") + "раунд " + game.round, mx, top, t);
         t.setColor(p.color);
         t.setTextSize(dp(19));
         t.setTypeface(Typeface.DEFAULT_BOLD);

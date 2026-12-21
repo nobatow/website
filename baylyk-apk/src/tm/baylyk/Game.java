@@ -66,9 +66,24 @@ public final class Game {
         this.rnd = rnd;
         this.ui = ui;
         Region r = Region.current;
-        small = new Deck(Cards.small(), r, rnd);
-        big = new Deck(Cards.big(), r, rnd);
-        market = new Deck(Cards.market(), r, rnd);
+        if (Real.on) {
+            small = new Deck(Real.small(), rnd);
+            big = new Deck(Real.big(), rnd);
+            List<Card> sales = new ArrayList<Card>();
+            for (Card c : Cards.market()) {
+                Card x = c.in(r);
+                if (x.type == Card.SELL) {
+                    x.mult = Real.marketMult(x.title);
+                    x.text = "Предлагает " + Math.round(x.mult * 100) + "% от цены покупки:";
+                }
+                sales.add(x);
+            }
+            market = new Deck(sales, rnd);
+        } else {
+            small = new Deck(Cards.small(), r, rnd);
+            big = new Deck(Cards.big(), r, rnd);
+            market = new Deck(Cards.market(), r, rnd);
+        }
         expense = new Deck(Cards.expenses(), r, rnd);
     }
 
@@ -84,6 +99,7 @@ public final class Game {
     void start() {
         ui.log("Цель: пассивный доход больше всех расходов. Тогда вы финансово свободны.");
         ui.log(Region.current.intro);
+        if (Real.on) ui.log(Real.intro());
         for (Player p : players) ui.log(p.name + " — " + p.job.name + ", поток " + signed(p.cashflow()) + " в месяц.");
         startTurn();
     }
@@ -221,6 +237,10 @@ public final class Game {
             return;
         }
         // An asset: a flat, a house, land, a business.
+        if (c.choice) {
+            choose(p, c);
+            return;
+        }
         if (p.bot) {
             if (Bot.wantsAsset(p, c)) buy(p, c);
             else ui.log(p.name + " отказывается: " + c.title + ".");
@@ -246,6 +266,38 @@ public final class Game {
         pay(p, c.down);
         p.assets.add(new Asset(c));
         ui.log(p.name + " покупает: " + c.title + " (" + signed(c.cf) + " в месяц).");
+    }
+
+    /** The real mode: with a mortgage or a business loan, or for cash. */
+    private void choose(final Player p, final Card c) {
+        if (p.bot) {
+            int how = Bot.realChoice(p, c);
+            if (how == 1) buy(p, c);
+            else if (how == 2) buyForCash(p, c);
+            else ui.log(p.name + " отказывается: " + c.title + ".");
+            done();
+            return;
+        }
+        int loan = c.cost - c.down;
+        String msg = c.text + "\n\nЦена: " + money(c.cost)
+                + "\n\n🏦 С кредитом: взнос " + money(c.down) + ", банк даёт " + money(loan) + ".\nИтог в месяц: " + signed(c.cf) + (c.cf < 0 ? " — убыток каждый месяц!" : "")
+                + "\n\n💵 За наличные: " + money(c.cost) + ".\nИтог в месяц: " + signed(c.cashCf)
+                + "\n\nУ вас " + money(p.cash) + ". Чего не хватит, даст банк под " + Math.round(Region.current.loanRate * 100) + "% годовых.";
+        Ask a = ask(c.title, msg, "С кредитом", "За наличные", "Отказаться");
+        a.answer = new Answer() {
+            public void done(int option, int number) {
+                if (option == 0) buy(p, c);
+                else if (option == 1) buyForCash(p, c);
+                Game.this.done();
+            }
+        };
+        ui.ask(a);
+    }
+
+    private void buyForCash(Player p, Card c) {
+        pay(p, c.cost);
+        p.assets.add(new Asset(c, true));
+        ui.log(p.name + " покупает за наличные: " + c.title + " (" + signed(c.cashCf) + " в месяц).");
     }
 
     // ---- Stocks: the one whose turn it is may buy or sell; everyone else may sell at the same price.
