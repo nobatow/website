@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ground">#EDF0F5</color>
+    <color name="ink">#14171C</color>
+    <color name="soft">#55585D</color>
+    <color name="accent">#1F4FD1</color>
+    <color name="on_accent">#FFFFFF</color>
+    <color name="paper">#FFFFFF</color>
+    <color name="leaf_ink">#14171C</color>
+</resources>
