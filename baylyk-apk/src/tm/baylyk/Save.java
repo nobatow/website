@@ -24,7 +24,7 @@ final class Save {
             Profession j = p.job;
             if (jobIndex(j) < 0) line(b, "job", j.name, j.salary, j.tax, j.home, j.car, j.card, j.other, j.child, j.savings, j.homeDebt, j.carDebt, j.cardDebt);
             line(b, "player", p.name, p.bot ? 1 : 0, p.color, jobIndex(p.job), p.cash, p.children, p.loan, p.pos, p.skip, p.charity,
-                    p.left[0] == 0 ? 1 : 0, p.left[1] == 0 ? 1 : 0, p.left[2] == 0 ? 1 : 0, p.raise, p.extra, p.months, p.left[0], p.left[1], p.left[2]);
+                    p.left[0] == 0 ? 1 : 0, p.left[1] == 0 ? 1 : 0, p.left[2] == 0 ? 1 : 0, p.raise, p.extra, p.months, p.left[0], p.left[1], p.left[2], p.target);
             for (Asset a : p.assets) line(b, "asset", a.name, a.kind, a.cost, a.down, a.mortgage, a.cf);
             for (String sp : p.spent) line(b, "spent", sp);
             for (Map.Entry<String, int[]> e : p.stocks.entrySet()) if (e.getValue()[0] > 0) line(b, "stock", e.getKey(), e.getValue()[0], e.getValue()[1]);
@@ -75,6 +75,7 @@ final class Save {
                     }
                     if (f.length > 16) p.months = Integer.parseInt(f[16]);
                     if (f.length > 19) for (int k = 0; k < 3; k++) p.left[k] = Integer.parseInt(f[17 + k]);
+                    if (f.length > 20) p.target = Integer.parseInt(f[20]);
                     g.players.add(p);
                 } else if (f[0].equals("asset")) {
                     p.assets.add(new Asset(f[1], f[2], Integer.parseInt(f[3]), Integer.parseInt(f[4]), Integer.parseInt(f[5]), Integer.parseInt(f[6])));

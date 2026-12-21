@@ -455,7 +455,7 @@ public class GameActivity extends Activity implements Game.Listener {
         flow.setText(signed(cf) + " / мес");
         flow.setTextColor(cf >= 0 ? GREEN : RED);
         flow.setBackground(ui.round(cf >= 0 ? GREEN_SOFT : RED_SOFT, 14, 0));
-        int target = game.goal > 1 ? expenses * game.goal : expenses;
+        int target = game.goal > 1 ? p.target : expenses;
         float share = target == 0 ? 1 : p.passive() / (float) target;
         freedom.set(share, share >= 1 ? GREEN : ACCENT);
         if (game.endMonth > 0) {
@@ -577,7 +577,8 @@ public class GameActivity extends Activity implements Game.Listener {
             if (Real.on && !game.extended) {
                 // The hard mode may go on: a goal five times as big, or ten more years.
                 box.addView(ui.text("Продолжить?", 17, INK, true), ui.fill(16));
-                addButton(box, "🎯 Цель ×5: пассивный доход в 5 раз больше расходов", PRIMARY, 8, new Runnable() {
+                box.addView(ui.text("Ваша цель во втором этапе: " + money(5 * me.income()) + " пассивного дохода в месяц (5 × ваш доход сейчас: зарплата " + money(me.salary()) + " + пассивный " + money(me.passive()) + ").", 13, MUTED, false), ui.fill(2));
+                addButton(box, "🎯 Цель ×5: пассивный доход в 5 раз больше всего дохода сейчас", PRIMARY, 8, new Runnable() {
                     public void run() {
                         d.dismiss();
                         game.extend(5, 0);

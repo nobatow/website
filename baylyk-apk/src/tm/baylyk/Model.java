@@ -211,6 +211,7 @@ final class Player {
     int cash, children, loan, pos, skip, charity;
     int raise, extra; // the real mode: a raise on the salary, and costs added by inflation
     int months; // paydays so far: each is a month of the player's life
+    int target; // after a win the game may go on: the passive income to reach in the next stage
     final List<String> spent = new ArrayList<String>(); // the last costs that came by surprise, newest last
     // What is left of the home loan, the car loan and the card debt. Paying part of one lowers its monthly payment in proportion.
     final int[] left = new int[3];

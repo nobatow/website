@@ -819,7 +819,8 @@ public final class Game {
     boolean extended;  // the game already went on once
 
     boolean reached(Player o) {
-        return goal > 0 && o.passive() > (long) o.expenses() * goal;
+        if (goal == 1) return o.free();
+        return goal > 1 && o.target > 0 && o.passive() >= o.target;
     }
 
     /** Goes on after a win: with a new goal (times the costs), or for some more years. */
@@ -828,9 +829,11 @@ public final class Game {
         finished = false;
         winner = null;
         goal = newGoal;
+        // The next stage: passive income as big as the whole income of the first stage (salary and passive), times the goal.
+        for (Player o : players) o.target = newGoal > 1 ? newGoal * o.income() : 0;
         Player h = human();
         if (years > 0 && h != null) endMonth = h.months + years * 12;
-        ui.log(newGoal > 1 ? "Игра продолжается. Новая цель: пассивный доход в " + newGoal + " раз больше расходов."
+        ui.log(newGoal > 1 ? "Игра продолжается. Новая цель: пассивный доход в " + newGoal + " раз больше всего дохода первого этапа (зарплата + пассивный)." + (h != null ? " Ваша цель: " + money(h.target) + " в месяц." : "")
                 : "Игра продолжается ещё " + years + " лет. Потом посмотрим, кто богаче.");
         ui.later(new Runnable() {
             public void run() {
