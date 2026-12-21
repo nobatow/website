@@ -1,0 +1,6 @@
+{"level": 3, "use": "personal", "core": "current time of day, ticking; weekday and date", "asked": "none", "theme": null, "manner": null, "play": false, "build": "word", "ideas": [
+  {"name": "Big digits", "body": "count layout: huge ticking time digits, weekday and date as quiet label above", "move": "digits", "holds": "digits show the time, label shows weekday and date", "own": false, "ground": "#0E2A47 #16395F #7FC4FF, dark #0A1E33", "rows": "none", "fit": 5, "calm": false},
+  {"name": "Day arc", "body": "time digits over a thin flat arc of the day, a dot at the current hour", "move": "curve", "holds": "digits the time, dot on the arc the share of day passed", "own": false, "ground": "#1B2C4F #263B66 #FFB45C, dark #121E36", "rows": "none", "fit": 4, "calm": false},
+  {"name": "Calendar leaf", "body": "split: time on the left, a flat calendar leaf with the day number on the right", "move": "leaf", "holds": "digits the time, leaf the day of month, its head the weekday", "own": false, "ground": "#F4F1EA #E6E1D6 #D94B3D, dark #1F1D1A", "rows": "none", "fit": 4, "calm": false},
+  {"name": "Plain type", "body": "white card, ink time and gray date, one accent", "move": "digits", "holds": "time big, date under it", "own": false, "ground": "#FFFFFF #F1F3F6 #2F6FE4, dark #15181D", "rows": "none", "fit": 4, "calm": true}
+]}
