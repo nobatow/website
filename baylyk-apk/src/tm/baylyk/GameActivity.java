@@ -680,6 +680,7 @@ public class GameActivity extends Activity implements Game.Listener {
         bank.addView(ui.line("Ставка", Math.round(Region.current.loanRate * 100) + "% годовых", INK, false));
         bank.addView(ui.line("Ваш долг", money(p.loan), p.loan > 0 ? RED : INK, false));
         bank.addView(ui.line("Платёж в месяц", money(p.loanPayment()), INK, false));
+        if (Region.current.loanMax > 0) bank.addView(ui.line("Лимит банка", money(Region.current.loanMax) + " (можно ещё " + money(Game.canLend(p)) + ")", INK, false));
         bank.addView(ui.text("Сумма (кратно " + money(Game.loanStep()) + "):", 13, SOFT, false), ui.fill(8));
         final EditText amount = ui.number(Game.loanStep());
         bank.addView(amount, ui.fill(6));

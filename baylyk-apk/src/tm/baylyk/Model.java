@@ -87,6 +87,12 @@ final class OwnJob {
 final class Region {
     final String name, flag, intro, cardName;
     final int loanStep; // bank loans are taken and paid back in round steps of this
+    int loanMax; // the most a bank lends to one person, all loans together; 0: no limit
+
+    Region limit(int max) {
+        loanMax = max;
+        return this;
+    }
     final String prefix, suffix;
     final Locale locale;
     final double scale, loanRate, loanPay; // loanRate a year; loanPay a month, of the debt left
@@ -134,14 +140,14 @@ final class Region {
             // at 7%, other loans at most 7% a year. Rent: about 4000 TMT for 1 room, 6000 for 2; a flat costs from about 800 000 TMT.
             // The heroes pay off what is left of a home loan at 7% over 10 years; a car loan at 7% over 5 years; gadgets over 12 months.
             new Region("🇹🇲", "Туркменистан", "", " TMT", new Locale("ru"), 1, 0.07, 60, 1000, "Рассрочка за технику",
-                    "Туркменистан, 2026: зарплаты от 3 000 TMT, налог 10%, ипотека — до 70% цены на 10 лет под 7%, кредиты — до 7% годовых. Квартиры стоят от 800 000 TMT, аренда 1-комнатной около 4 000 TMT, 2-комнатной около 6 000 TMT. В игре сделки — выгодные предложения ниже рынка: по рыночной цене квартира с ипотекой приносит убыток.",
+                    "Туркменистан, 2026: зарплаты от 3 000 TMT, налог 10%, ипотека — до 70% цены на 10 лет под 7%, кредит банка — до 100 000 TMT на 5 лет под 7% годовых. Квартиры стоят от 800 000 TMT, аренда 1-комнатной около 4 000 TMT, 2-комнатной около 6 000 TMT. В игре сделки — выгодные предложения ниже рынка: по рыночной цене квартира с ипотекой приносит убыток.",
                     //            name           salary tax  home  car  tech other child savings homeDebt carDebt techDebt
                     new Profession("Учитель",        3000, 300,  700,   0, 250, 1300, 300,  5000,  60000,     0, 3000),
                     new Profession("Медсестра",      3000, 300,  580,   0, 250, 1400, 300,  5000,  50000,     0, 3000),
                     new Profession("Водитель",       4000, 400,  700, 790, 250, 1400, 300,  6000,  60000, 40000, 3000),
                     new Profession("Врач",           4500, 450,  930, 600, 330, 1600, 350,  8000,  80000, 30000, 4000),
                     new Profession("Инженер",        6000, 600, 1390, 790, 330, 2000, 400, 12000, 120000, 40000, 4000),
-                    new Profession("Программист",    8000, 800, 2320, 990, 500, 2400, 450, 15000, 200000, 50000, 6000)),
+                    new Profession("Программист",    8000, 800, 2320, 990, 500, 2400, 450, 15000, 200000, 50000, 6000)).limit(100000),
             // Monthly euros, Germany as the example, late 2026. Gross wages from salary surveys; tax and social insurance about 35%.
             // Home: about 4.1% (10-year fixed). Car: about 6% for 5 years. Overdraft (Dispo) on the account.
             new Region("🇪🇺", "Европа (Германия)", "", " €", Locale.GERMANY, 0.9, 0.07, 36, 1000, "Овердрафт",

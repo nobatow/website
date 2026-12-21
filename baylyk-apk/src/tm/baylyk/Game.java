@@ -253,7 +253,7 @@ public final class Game {
             return;
         }
         if (p.bot) {
-            if (Bot.wantsAsset(p, c)) buy(p, c);
+            if (Bot.wantsAsset(p, c) && lends(p, c.down)) buy(p, c);
             else ui.log(p.name + " отказывается: " + c.title + ".");
             done();
             return;
@@ -267,7 +267,13 @@ public final class Game {
         addNeed(a, p, c.down, c.cf, p.cashflow());
         a.answer = new Answer() {
             public void done(int option, int number) {
-                if (option == 0) buy(p, c);
+                if (option == 0) {
+                    if (!lends(p, c.down)) {
+                        refuse(p, c.down);
+                        return;
+                    }
+                    buy(p, c);
+                }
                 Game.this.done();
             }
         };
@@ -284,8 +290,8 @@ public final class Game {
     private void choose(final Player p, final Card c) {
         if (p.bot) {
             int how = Bot.realChoice(p, c);
-            if (how == 1) buy(p, c);
-            else if (how == 2) buyForCash(p, c);
+            if (how == 1 && lends(p, c.down)) buy(p, c);
+            else if (how == 2 && lends(p, c.cost)) buyForCash(p, c);
             else ui.log(p.name + " отказывается: " + c.title + ".");
             done();
             return;
@@ -317,6 +323,11 @@ public final class Game {
         a.row("t", "У вас " + money(p.cash) + ", ваш поток сейчас " + signed(flow) + " в месяц.", "");
         a.answer = new Answer() {
             public void done(int option, int number) {
+                int now = option == 0 ? c.down : c.cost;
+                if (option < 2 && !lends(p, now)) {
+                    refuse(p, now);
+                    return;
+                }
                 if (option == 0) buy(p, c);
                 else if (option == 1) buyForCash(p, c);
                 Game.this.done();
@@ -325,11 +336,29 @@ public final class Game {
         ui.ask(a);
     }
 
+    /** True if the cash, with what the bank still lends, covers this sum. */
+    boolean lends(Player p, int now) {
+        int need = now - p.cash;
+        return need <= 0 || roundUp(need) <= canLend(p);
+    }
+
+    /** The bank says no: a sheet for the person, a line for the log; the turn ends. */
+    private void refuse(Player p, int now) {
+        String why = "Нужно " + money(now) + ", у вас " + money(p.cash) + ". Банк даёт не больше " + money(Region.current.loanMax) + " на человека"
+                + (p.loan > 0 ? ", а у вас уже кредит " + money(p.loan) : "") + ". Можно занять ещё " + money(canLend(p)) + ".";
+        ui.log("Банк отказал: " + p.name + " не может занять столько.");
+        tell(p, "🏦 Банк отказал", why);
+    }
+
     /** If the cash does not cover what is paid at once: the bank loan for the rest, and the flow after it all. */
     private void addNeed(Ask a, Player p, int now, int monthly, int flow) {
         int need = now - p.cash;
         if (need <= 0) {
             a.row("t", "Хватает наличных. Ваш поток станет " + signed(flow + monthly) + " в месяц.", "");
+            return;
+        }
+        if (!lends(p, now)) {
+            a.row("-", "Не хватает " + money(need) + ", а банк даст только " + money(canLend(p)), "нельзя");
             return;
         }
         int loan = roundUp(need), pay = Player.paymentFor(loan);
@@ -700,9 +729,19 @@ public final class Game {
     }
 
     /** Takes a bank loan, rounded up to whole steps. */
+    /** How much more the bank will lend this player; MAX_VALUE where there is no limit. */
+    static int canLend(Player p) {
+        int max = Region.current.loanMax;
+        return max == 0 ? Integer.MAX_VALUE : Math.max(0, max - p.loan);
+    }
+
     boolean takeLoan(Player p, int amount) {
         if (amount <= 0) return false;
-        int sum = roundUp(amount);
+        int sum = Math.min(roundUp(amount), canLend(p) / loanStep() * loanStep());
+        if (sum <= 0) {
+            ui.log("Банк отказал: " + p.name + " уже взял кредит на всю сумму лимита " + money(Region.current.loanMax) + ".");
+            return false;
+        }
         p.loan += sum;
         p.cash += sum;
         ui.log(p.name + " берёт кредит " + money(sum) + ".");
