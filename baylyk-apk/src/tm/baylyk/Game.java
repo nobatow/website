@@ -443,9 +443,9 @@ public final class Game {
 
     // ---- Money
 
-    /** Bank loans come in steps of about $1000 in the money of the region. */
+    /** Bank loans come in round steps: 1000 in most regions. */
     static int loanStep() {
-        return Region.current.amount(1000);
+        return Region.current.loanStep;
     }
 
     static int roundUp(int need) {
@@ -464,21 +464,24 @@ public final class Game {
         p.cash -= amount;
     }
 
-    boolean takeLoan(Player p) {
-        int step = loanStep();
-        p.loan += step;
-        p.cash += step;
-        ui.log(p.name + " берёт кредит " + money(step) + ".");
+    /** Takes a bank loan, rounded up to whole steps. */
+    boolean takeLoan(Player p, int amount) {
+        if (amount <= 0) return false;
+        int sum = roundUp(amount);
+        p.loan += sum;
+        p.cash += sum;
+        ui.log(p.name + " берёт кредит " + money(sum) + ".");
         ui.changed();
         return true;
     }
 
-    boolean repayLoan(Player p) {
-        int step = Math.min(loanStep(), p.loan);
-        if (step == 0 || p.cash < step) return false;
-        p.loan -= step;
-        p.cash -= step;
-        ui.log(p.name + " гасит кредит " + money(step) + ".");
+    /** Pays back up to amount of the bank loan, as far as the cash goes. */
+    boolean repayLoan(Player p, int amount) {
+        int sum = Math.min(amount, Math.min(p.loan, p.cash));
+        if (sum <= 0) return false;
+        p.loan -= sum;
+        p.cash -= sum;
+        ui.log(p.name + " гасит кредит " + money(sum) + (p.loan == 0 ? ": кредит погашен полностью." : ", осталось " + money(p.loan) + "."));
         ui.changed();
         return true;
     }

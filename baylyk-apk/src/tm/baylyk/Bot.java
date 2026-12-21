@@ -49,7 +49,7 @@ final class Bot {
 
     /** After its turn: pay back loans and the dearest debts when cash allows. */
     static void tidy(Game g, Player p) {
-        while (p.loan > 0 && p.cash - Game.loanStep() > cushion(p) * 2 && g.repayLoan(p)) { }
+        while (p.loan > 0 && p.cash - Game.loanStep() > cushion(p) * 2 && g.repayLoan(p, Game.loanStep())) { }
         if (g.debt(p, Game.CARD) > 0 && p.cash - g.debt(p, Game.CARD) > cushion(p) * 3) g.payOff(p, Game.CARD);
         if (g.debt(p, Game.CAR) > 0 && p.cash - g.debt(p, Game.CAR) > cushion(p) * 3) g.payOff(p, Game.CAR);
     }

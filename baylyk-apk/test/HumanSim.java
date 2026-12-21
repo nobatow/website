@@ -25,8 +25,8 @@ public class HumanSim {
                 }
                 public void waitForRoll() {
                     Player p = box[0].human();
-                    if (taps.nextInt(4) == 0) box[0].takeLoan(p);
-                    if (taps.nextInt(3) == 0) box[0].repayLoan(p);
+                    if (taps.nextInt(4) == 0) box[0].takeLoan(p, 1 + taps.nextInt(Game.loanStep() * 5));
+                    if (taps.nextInt(3) == 0) box[0].repayLoan(p, taps.nextBoolean() ? p.loan : Game.loanStep());
                     box[0].payOff(p, taps.nextInt(3));
                     queue.add(new Runnable() { public void run() { box[0].roll(); } });
                 }

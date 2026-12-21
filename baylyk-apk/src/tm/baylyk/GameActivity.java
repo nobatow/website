@@ -1,21 +1,17 @@
 package tm.baylyk;
 
 import android.app.Activity;
-import android.app.AlertDialog;
-import android.content.DialogInterface;
-import android.graphics.Typeface;
-import android.graphics.drawable.GradientDrawable;
+import android.app.Dialog;
+import android.content.SharedPreferences;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
-import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
@@ -25,26 +21,32 @@ import java.util.Random;
 
 import static tm.baylyk.Model.money;
 import static tm.baylyk.Model.signed;
+import static tm.baylyk.Ui.*;
 
-/** The one screen: choose a job and the bots, then the board, your numbers, the bots and the log. */
+/** The one screen: choose a country, a job and the bots; then the board, your numbers, the bots and the events. */
 public class GameActivity extends Activity implements Game.Listener {
-    static final int INK = 0xFF14171C, SOFT = 0xFF55585D, GROUND = 0xFFF1F3F7, ACCENT = 0xFF2F6FE4;
-    static final int[] COLORS = {0xFF2F6FE4, 0xFFE0533D, 0xFF2E9E5B};
+    static final int[] COLORS = {0xFF2F6FE4, 0xFFE0533D, 0xFF17915A};
     static final String[] BOT_NAMES = {"Азат (бот)", "Майса (бот)"};
 
     private final Handler handler = new Handler(Looper.getMainLooper());
+    private final List<String> lines = new ArrayList<String>();
+    private Ui ui;
     private Game game;
     private BoardView board;
-    private TextView me, bots, log;
-    private ProgressBar freedom;
-    private Button roll, money;
+    private TextView region, who, cash, flow, freedomText, log;
+    private Ui.Meter freedom;
+    private LinearLayout rivals;
+    private Button roll;
     private ScrollView logScroll;
+    private Dialog finances;
     private boolean alive = true;
-    private final List<String> lines = new ArrayList<String>();
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        ui = new Ui(this);
+        getWindow().setStatusBarColor(BG);
+        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
         buildScreen();
         offerSavedGame();
     }
@@ -56,75 +58,89 @@ public class GameActivity extends Activity implements Game.Listener {
         super.onDestroy();
     }
 
+    // ---- The main screen
+
     private void buildScreen() {
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(GROUND);
+        LinearLayout root = ui.column();
+        root.setBackgroundColor(BG);
+        root.setPadding(ui.dp(12), ui.dp(8), ui.dp(12), ui.dp(12));
 
+        LinearLayout head = ui.row();
+        head.setPadding(ui.dp(4), 0, ui.dp(4), ui.dp(8));
+        head.addView(ui.text("Путь к богатству", 21, INK, true), ui.weight(1, ViewGroup.LayoutParams.WRAP_CONTENT));
+        region = ui.chip("", SOFT, CARD);
+        head.addView(region);
+        root.addView(head);
+
+        LinearLayout boardCard = ui.card();
+        boardCard.setPadding(ui.dp(4), ui.dp(4), ui.dp(4), ui.dp(4));
         board = new BoardView(this);
-        root.addView(board, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        boardCard.addView(board);
+        root.addView(boardCard);
 
-        LinearLayout body = new LinearLayout(this);
-        body.setOrientation(LinearLayout.VERTICAL);
-        body.setPadding(dp(16), dp(4), dp(16), dp(8));
+        // You: cash, the month's flow, and how far it is to freedom.
+        LinearLayout me = ui.card();
+        LinearLayout top = ui.row();
+        top.addView(ui.dot(COLORS[0], 10));
+        who = ui.text("", 14, SOFT, false);
+        who.setPadding(ui.dp(8), 0, 0, 0);
+        top.addView(who, ui.weight(1, ViewGroup.LayoutParams.WRAP_CONTENT));
+        flow = ui.chip("", GREEN, GREEN_SOFT);
+        top.addView(flow);
+        me.addView(top);
+        cash = ui.text("", 26, INK, true);
+        me.addView(cash, ui.fill(4));
+        freedom = new Ui.Meter(this);
+        LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(10));
+        mp.topMargin = ui.dp(8);
+        me.addView(freedom, mp);
+        freedomText = ui.text("", 13, SOFT, false);
+        me.addView(freedomText, ui.fill(6));
+        root.addView(me, ui.fill(10));
 
-        me = text(15, INK, false);
-        body.addView(me);
-        freedom = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
-        freedom.setMax(100);
-        body.addView(freedom, params(dp(6), dp(10)));
-        TextView goal = text(12, SOFT, false);
-        goal.setText("Полоса: пассивный доход / расходы. Заполните её — и вы свободны.");
-        body.addView(goal);
-
-        LinearLayout buttons = new LinearLayout(this);
-        buttons.setOrientation(LinearLayout.HORIZONTAL);
-        roll = button("Бросить кубик", true);
+        LinearLayout buttons = ui.row();
+        roll = ui.button("🎲  Бросить кубик", PRIMARY);
         roll.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
                 if (game != null && game.waitingRoll) {
-                    roll.setEnabled(false);
+                    ui.enable(roll, false);
                     game.roll();
                 }
             }
         });
-        money = button("Мои финансы", false);
+        Button money = ui.button("📊  Финансы", SECONDARY);
         money.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
                 showFinances();
             }
         });
-        LinearLayout.LayoutParams half = new LinearLayout.LayoutParams(0, dp(52), 1);
-        half.setMarginEnd(dp(8));
-        buttons.addView(roll, half);
-        buttons.addView(money, new LinearLayout.LayoutParams(0, dp(52), 1));
-        body.addView(buttons, params(dp(10), dp(52)));
+        LinearLayout.LayoutParams first = ui.weight(1.25f, ui.dp(52));
+        first.setMarginEnd(ui.dp(8));
+        buttons.addView(roll, first);
+        buttons.addView(money, ui.weight(1, ui.dp(52)));
+        root.addView(buttons, ui.fill(10));
 
-        bots = text(13, SOFT, false);
-        body.addView(bots, params(dp(8), ViewGroup.LayoutParams.WRAP_CONTENT));
+        rivals = ui.row();
+        root.addView(rivals, ui.fill(10));
 
+        LinearLayout events = ui.card();
+        events.setPadding(ui.dp(16), ui.dp(12), ui.dp(16), ui.dp(8));
+        events.addView(ui.title("События"));
         logScroll = new ScrollView(this);
-        log = text(13, INK, false);
-        log.setLineSpacing(dp(2), 1f);
+        log = ui.text("", 13, INK, false);
         logScroll.addView(log);
-        GradientDrawable box = new GradientDrawable();
-        box.setColor(0xFFFFFFFF);
-        box.setCornerRadius(dp(12));
-        logScroll.setBackground(box);
-        logScroll.setPadding(dp(12), dp(8), dp(12), dp(8));
-        body.addView(logScroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
-        ((LinearLayout.LayoutParams) logScroll.getLayoutParams()).topMargin = dp(8);
+        events.addView(logScroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        LinearLayout.LayoutParams ep = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1);
+        ep.topMargin = ui.dp(10);
+        root.addView(events, ep);
 
-        root.addView(body, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         setContentView(root);
-        roll.setEnabled(false);
+        ui.enable(roll, false);
     }
-
-    // ---- Start
 
     // ---- Saving: the game is written at the start of each turn and read when the app opens.
 
-    private android.content.SharedPreferences store() {
+    private SharedPreferences store() {
         return getSharedPreferences("save", MODE_PRIVATE);
     }
 
@@ -145,61 +161,93 @@ public class GameActivity extends Activity implements Game.Listener {
             return;
         }
         Player me = saved.human();
-        new AlertDialog.Builder(this).setTitle("Продолжить игру?").setCancelable(false)
-                .setMessage(Region.current.name + ", раунд " + saved.round + ".\nВы — " + me.job.name.toLowerCase() + ", наличные " + money(me.cash) + ", пассивный доход " + money(me.passive()) + " из " + money(me.expenses()) + ".")
-                .setPositiveButton("Продолжить", new DialogInterface.OnClickListener() {
-                    public void onClick(DialogInterface d, int which) {
-                        game = saved;
-                        board.setGame(game);
-                        log.setText("");
-                        lines.clear();
-                        for (String l : oldLog) log(l);
-                        game.resume();
-                    }
-                })
-                .setNegativeButton("Новая игра", new DialogInterface.OnClickListener() {
-                    public void onClick(DialogInterface d, int which) {
-                        forget();
-                        chooseRegion();
-                    }
-                }).show();
+        LinearLayout box = ui.column();
+        box.addView(ui.text("▶️", 34, INK, false));
+        box.addView(ui.text("Продолжить игру?", 20, INK, true), ui.fill(6));
+        box.addView(ui.text(Region.current.flag + " " + Region.current.name + " · раунд " + saved.round + "\nВы — " + me.job.name.toLowerCase()
+                + ". Наличные " + money(me.cash) + ", пассивный доход " + money(me.passive()) + " из " + money(me.expenses()) + ".", 15, SOFT, false), ui.fill(6));
+        final Dialog d = ui.sheet(box, false);
+        addButton(box, "Продолжить", PRIMARY, 18, new Runnable() {
+            public void run() {
+                d.dismiss();
+                game = saved;
+                board.setGame(game);
+                log.setText("");
+                lines.clear();
+                for (String l : oldLog) log(l);
+                game.resume();
+            }
+        });
+        addButton(box, "Новая игра", SECONDARY, 8, new Runnable() {
+            public void run() {
+                d.dismiss();
+                forget();
+                chooseRegion();
+            }
+        });
+        d.show();
     }
 
+    // ---- Start: country, job, rivals
+
     private void chooseRegion() {
-        final String[] names = new String[Region.ALL.length];
-        for (int i = 0; i < names.length; i++) names[i] = Region.ALL[i].name;
-        new AlertDialog.Builder(this).setTitle("Путь к богатству: где играем?").setCancelable(false)
-                .setItems(names, new DialogInterface.OnClickListener() {
-                    public void onClick(DialogInterface d, int which) {
-                        Region.current = Region.ALL[which];
-                        chooseJob();
-                    }
-                }).show();
+        LinearLayout box = ui.column();
+        box.addView(ui.text("Где играем?", 20, INK, true));
+        box.addView(ui.text("Зарплаты, налоги, цены и проценты — как в этой стране.", 14, SOFT, false), ui.fill(4));
+        final Dialog d = ui.sheet(box, false);
+        for (final Region r : Region.ALL) {
+            option(box, r.flag, r.name, "Деньги: " + (r.prefix + r.suffix).trim() + " · кредит " + Math.round(r.loanRate * 100) + "% годовых", new Runnable() {
+                public void run() {
+                    d.dismiss();
+                    Region.current = r;
+                    chooseJob();
+                }
+            });
+        }
+        d.show();
     }
 
     private void chooseJob() {
+        LinearLayout box = ui.column();
+        box.addView(ui.text(Region.current.flag + " Ваша профессия", 20, INK, true));
+        box.addView(ui.text("Чем выше зарплата, тем выше и расходы.", 14, SOFT, false), ui.fill(4));
+        final Dialog d = ui.sheet(box, false);
         final Profession[] all = Region.current.jobs;
-        final String[] jobs = new String[all.length + 1];
-        for (int i = 0; i < all.length; i++) {
-            Profession p = all[i];
-            jobs[i] = p.name + " — зарплата " + money(p.salary);
+        for (final Profession p : all) {
+            Player probe = new Player("", false, 0, p);
+            option(box, "👤", p.name, "зарплата " + money(p.salary) + " · расходы " + money(probe.expenses()) + " · поток " + signed(probe.cashflow()), new Runnable() {
+                public void run() {
+                    d.dismiss();
+                    chooseBots(p);
+                }
+            });
         }
-        jobs[jobs.length - 1] = "Случайная профессия";
-        new AlertDialog.Builder(this).setTitle(Region.current.name + ": ваша профессия").setCancelable(false)
-                .setItems(jobs, new DialogInterface.OnClickListener() {
-                    public void onClick(DialogInterface d, int which) {
-                        chooseBots(which < all.length ? all[which] : all[new Random().nextInt(all.length)]);
-                    }
-                }).show();
+        option(box, "🎲", "Случайная профессия", "пусть решит судьба", new Runnable() {
+            public void run() {
+                d.dismiss();
+                chooseBots(all[new Random().nextInt(all.length)]);
+            }
+        });
+        d.show();
     }
 
     private void chooseBots(final Profession job) {
-        new AlertDialog.Builder(this).setTitle("Сколько соперников?").setCancelable(false)
-                .setItems(new String[]{"1 бот", "2 бота"}, new DialogInterface.OnClickListener() {
-                    public void onClick(DialogInterface d, int which) {
-                        start(job, which + 1);
-                    }
-                }).show();
+        LinearLayout box = ui.column();
+        box.addView(ui.text("Сколько соперников?", 20, INK, true));
+        final Dialog d = ui.sheet(box, false);
+        option(box, "🤖", "1 бот", "быстрая игра вдвоём", new Runnable() {
+            public void run() {
+                d.dismiss();
+                start(job, 1);
+            }
+        });
+        option(box, "🤖🤖", "2 бота", "игра втроём", new Runnable() {
+            public void run() {
+                d.dismiss();
+                start(job, 2);
+            }
+        });
+        d.show();
     }
 
     private void start(Profession job, int botCount) {
@@ -211,6 +259,39 @@ public class GameActivity extends Activity implements Game.Listener {
         log.setText("");
         lines.clear();
         game.start();
+    }
+
+    /** A big tappable row in a sheet: an icon, a title and a line under it. */
+    private void option(LinearLayout box, String icon, String title, String sub, final Runnable r) {
+        LinearLayout row = ui.row();
+        row.setBackground(ui.round(BG, 18, 0));
+        row.setPadding(ui.dp(14), ui.dp(12), ui.dp(14), ui.dp(12));
+        TextView i = ui.text(icon, 24, INK, false);
+        i.setPadding(0, 0, ui.dp(12), 0);
+        row.addView(i);
+        LinearLayout t = ui.column();
+        t.addView(ui.text(title, 16, INK, true));
+        t.addView(ui.text(sub, 13, SOFT, false));
+        row.addView(t, ui.weight(1, ViewGroup.LayoutParams.WRAP_CONTENT));
+        row.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                r.run();
+            }
+        });
+        box.addView(row, ui.fill(10));
+    }
+
+    private Button addButton(LinearLayout box, String label, int style, int top, final Runnable r) {
+        Button b = ui.button(label, style);
+        b.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                r.run();
+            }
+        });
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(50));
+        p.topMargin = ui.dp(top);
+        box.addView(b, p);
+        return b;
     }
 
     // ---- Game.Listener
@@ -228,20 +309,35 @@ public class GameActivity extends Activity implements Game.Listener {
 
     public void changed() {
         board.invalidate();
+        region.setText(Region.current.flag + " " + Region.current.name);
         Player p = game.human();
-        int expenses = p.expenses();
-        me.setText("Вы — " + p.job.name + "\nНаличные: " + money(p.cash) + "   Поток: " + signed(p.cashflow()) + "/мес"
-                + "\nПассивный доход: " + money(p.passive()) + " из " + money(expenses) + " расходов");
-        freedom.setProgress(expenses == 0 ? 100 : Math.min(100, p.passive() * 100 / expenses));
-        StringBuilder b = new StringBuilder();
+        int expenses = p.expenses(), cf = p.cashflow();
+        who.setText("Вы · " + p.job.name);
+        cash.setText(money(p.cash));
+        flow.setText(signed(cf) + " / мес");
+        flow.setTextColor(cf >= 0 ? GREEN : RED);
+        flow.setBackground(ui.round(cf >= 0 ? GREEN_SOFT : RED_SOFT, 14, 0));
+        float share = expenses == 0 ? 1 : p.passive() / (float) expenses;
+        freedom.set(share, share >= 1 ? GREEN : ACCENT);
+        freedomText.setText(p.free() ? "🎉 Свобода: пассивный доход покрывает все расходы!"
+                : "До свободы: пассивный " + money(p.passive()) + " из " + money(expenses) + " (" + Math.min(99, Math.round(share * 100)) + "%)");
+
+        rivals.removeAllViews();
         for (Player o : game.players) {
             if (!o.bot) continue;
-            if (b.length() > 0) b.append('\n');
-            b.append(o.name).append(", ").append(o.job.name.toLowerCase()).append(": наличные ").append(money(o.cash))
-                    .append(", пассивный ").append(money(o.passive())).append(" из ").append(money(o.expenses()));
+            LinearLayout c = ui.row();
+            c.setBackground(ui.round(CARD, 16, 0));
+            c.setPadding(ui.dp(12), ui.dp(8), ui.dp(12), ui.dp(8));
+            c.addView(ui.dot(o.color, 10));
+            int pct = o.expenses() == 0 ? 100 : Math.min(100, o.passive() * 100 / o.expenses());
+            TextView t = ui.text(o.name.replace(" (бот)", "") + " · " + o.job.name.toLowerCase() + "\n" + money(o.cash) + " · свобода " + pct + "%", 12, SOFT, false);
+            t.setPadding(ui.dp(8), 0, 0, 0);
+            c.addView(t);
+            LinearLayout.LayoutParams lp = ui.weight(1, ViewGroup.LayoutParams.WRAP_CONTENT);
+            if (rivals.getChildCount() > 0) lp.setMarginStart(ui.dp(8));
+            rivals.addView(c, lp);
         }
-        bots.setText(b);
-        roll.setEnabled(game.waitingRoll && !game.finished);
+        ui.enable(roll, game.waitingRoll && !game.finished);
     }
 
     public void later(Runnable r, long ms) {
@@ -249,33 +345,21 @@ public class GameActivity extends Activity implements Game.Listener {
     }
 
     public void waitForRoll() {
-        roll.setEnabled(true);
+        ui.enable(roll, true);
     }
 
     public void ask(final Game.Ask a) {
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(24), dp(8), dp(24), dp(16));
-        TextView msg = text(16, INK, false);
-        msg.setText(a.message);
-        msg.setLineSpacing(dp(2), 1f);
-        box.addView(msg);
-        final EditText number = new EditText(this);
-        if (a.number) {
-            number.setInputType(InputType.TYPE_CLASS_NUMBER);
-            number.setText(String.valueOf(a.value));
-            number.setSelectAllOnFocus(true);
-            box.addView(number, params(dp(8), ViewGroup.LayoutParams.WRAP_CONTENT));
-        }
-        ScrollView scroll = new ScrollView(this);
-        scroll.addView(box);
-        final AlertDialog d = new AlertDialog.Builder(this).setTitle(a.title).setView(scroll).setCancelable(false).create();
+        LinearLayout box = ui.column();
+        box.addView(ui.text(a.title, 20, INK, true));
+        box.addView(ui.text(a.message, 15, SOFT, false), ui.fill(8));
+        final EditText number = ui.number(a.value);
+        if (a.number) box.addView(number, ui.fill(12));
+        final Dialog d = ui.sheet(box, false);
         for (int i = 0; i < a.options.length; i++) {
             final int option = i;
-            Button b = button(a.options[i], i == 0);
-            b.setOnClickListener(new View.OnClickListener() {
-                public void onClick(View v) {
-                    int n = 0;
+            addButton(box, a.options[i], i == 0 ? PRIMARY : SECONDARY, i == 0 ? 18 : 8, new Runnable() {
+                public void run() {
+                    int n;
                     try {
                         n = Integer.parseInt(number.getText().toString().trim());
                     } catch (NumberFormatException e) {
@@ -286,167 +370,251 @@ public class GameActivity extends Activity implements Game.Listener {
                     a.answer.done(option, n);
                 }
             });
-            box.addView(b, params(dp(i == 0 ? 16 : 8), dp(48)));
         }
         d.show();
     }
 
     public void over(Player winner) {
-        roll.setEnabled(false);
+        ui.enable(roll, false);
         forget();
-        String msg = winner.bot
+        LinearLayout box = ui.column();
+        box.addView(ui.text(winner.bot ? "🏁" : "🏆", 40, INK, false));
+        box.addView(ui.text(winner.bot ? "Победил соперник" : "Победа!", 22, INK, true), ui.fill(6));
+        box.addView(ui.text(winner.bot
                 ? winner.name + " первым вышел к финансовой свободе за " + game.round + " раундов.\nВаш пассивный доход: " + money(game.human().passive()) + " из " + money(game.human().expenses()) + "."
-                : "Вы финансово свободны! Пассивный доход " + money(winner.passive()) + " больше всех расходов " + money(winner.expenses()) + ".\nРаундов: " + game.round + ".";
-        new AlertDialog.Builder(this).setTitle(winner.bot ? "Победил соперник" : "Победа!").setMessage(msg).setCancelable(false)
-                .setPositiveButton("Новая игра", new DialogInterface.OnClickListener() {
-                    public void onClick(DialogInterface d, int which) {
-                        handler.removeCallbacksAndMessages(null);
-                        chooseRegion();
-                    }
-                })
-                .setNegativeButton("Посмотреть поле", null).show();
-    }
-
-    // ---- Your finances: the statement, loans and paying off debts.
-
-    private void showFinances() {
-        if (game == null) return;
-        final Player p = game.human();
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(24), dp(8), dp(24), dp(16));
-
-        StringBuilder s = new StringBuilder();
-        s.append("ДОХОДЫ\nЗарплата: ").append(money(p.job.salary)).append("\nПассивный доход: ").append(money(p.passive()));
-        s.append("\n\nРАСХОДЫ\nНалоги: ").append(money(p.job.tax));
-        if (!p.homePaid) s.append("\nИпотека за жильё: ").append(money(p.job.home));
-        if (!p.carPaid) s.append("\nАвтокредит: ").append(money(p.job.car));
-        if (!p.cardPaid) s.append("\n").append(Region.current.cardName).append(": ").append(money(p.job.card));
-        s.append("\nПрочие расходы: ").append(money(p.job.other));
-        if (p.children > 0) s.append("\nДети (").append(p.children).append("): ").append(money(p.children * p.job.child));
-        if (p.loan > 0) s.append("\nКредит банка: ").append(money(p.loanPayment()));
-        s.append("\nВсего: ").append(money(p.expenses()));
-        s.append("\n\nДЕНЕЖНЫЙ ПОТОК: ").append(signed(p.cashflow())).append(" в месяц\nНаличные: ").append(money(p.cash));
-        s.append("\n\nАКТИВЫ");
-        if (p.assets.isEmpty() && p.stocks.isEmpty()) s.append("\nПока нет. Ищите сделки!");
-        for (Asset a : p.assets) s.append("\n").append(a.name).append(": ").append(signed(a.cf)).append("/мес").append(a.mortgage > 0 ? ", ипотека " + money(a.mortgage) : "");
-        for (String t : p.stocks.keySet()) if (p.shares(t) > 0) s.append("\nАкции «").append(t).append("»: ").append(p.shares(t)).append(" шт., куплены за ").append(money(p.stocks.get(t)[1]));
-        s.append("\n\nДОЛГИ");
-        if (!p.homePaid) s.append("\nИпотека: ").append(money(p.job.homeDebt));
-        if (!p.carPaid) s.append("\nАвтокредит: ").append(money(p.job.carDebt));
-        if (!p.cardPaid) s.append("\n").append(Region.current.cardName).append(": ").append(money(p.job.cardDebt));
-        if (p.loan > 0) s.append("\nКредит банка: ").append(money(p.loan)).append(" (").append(Math.round(Region.current.loanRate * 100)).append("% годовых, платёж ").append(money(p.loanPayment())).append("/мес)");
-
-        TextView statement = text(15, INK, false);
-        statement.setText(s);
-        statement.setLineSpacing(dp(2), 1f);
-        box.addView(statement);
-
-        ScrollView scroll = new ScrollView(this);
-        scroll.addView(box);
-        final AlertDialog d = new AlertDialog.Builder(this).setTitle("Мои финансы").setView(scroll).setPositiveButton("Закрыть", null).create();
-
-        boolean myTurn = game.waitingRoll && game.current() == p && !game.finished;
-        if (!myTurn) {
-            TextView note = text(13, SOFT, false);
-            note.setText("Кредиты и погашение долгов — в свой ход, до броска кубика.");
-            box.addView(note, params(dp(12), ViewGroup.LayoutParams.WRAP_CONTENT));
-        } else {
-            action(box, d, "Взять кредит " + money(Game.loanStep()), true, new Runnable() {
-                public void run() {
-                    game.takeLoan(p);
-                }
-            });
-            action(box, d, "Погасить кредит " + money(Math.min(Game.loanStep(), p.loan)), p.loan > 0 && p.cash >= Math.min(Game.loanStep(), p.loan), new Runnable() {
-                public void run() {
-                    game.repayLoan(p);
-                }
-            });
-            String[] names = {"ипотеку", "автокредит", Region.current.cardName.toLowerCase()};
-            for (int i = 0; i < 3; i++) {
-                final int which = i;
-                int debt = game.debt(p, i);
-                if (debt > 0) action(box, d, "Погасить " + names[i] + " (" + money(debt) + ")", p.cash >= debt, new Runnable() {
-                    public void run() {
-                        game.payOff(p, which);
-                    }
-                });
-            }
-        }
-        Button restart = button("Начать новую игру", false);
-        restart.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) {
-                new AlertDialog.Builder(GameActivity.this).setTitle("Начать новую игру?").setMessage("Текущая игра будет потеряна.")
-                        .setPositiveButton("Начать заново", new DialogInterface.OnClickListener() {
-                            public void onClick(DialogInterface x, int which) {
-                                d.dismiss();
-                                handler.removeCallbacksAndMessages(null);
-                                game.finished = true;
-                                forget();
-                                chooseRegion();
-                            }
-                        })
-                        .setNegativeButton("Отмена", null).show();
+                : "Вы финансово свободны! Пассивный доход " + money(winner.passive()) + " больше всех расходов " + money(winner.expenses()) + ".\nРаундов: " + game.round + ".", 15, SOFT, false), ui.fill(6));
+        final Dialog d = ui.sheet(box, false);
+        addButton(box, "Новая игра", PRIMARY, 18, new Runnable() {
+            public void run() {
+                d.dismiss();
+                handler.removeCallbacksAndMessages(null);
+                chooseRegion();
             }
         });
-        box.addView(restart, params(dp(20), dp(48)));
+        addButton(box, "Посмотреть поле", SECONDARY, 8, new Runnable() {
+            public void run() {
+                d.dismiss();
+            }
+        });
         d.show();
     }
 
-    private void action(LinearLayout box, final AlertDialog d, String label, boolean enabled, final Runnable r) {
-        Button b = button(label, false);
-        b.setEnabled(enabled);
-        b.setAlpha(enabled ? 1f : 0.4f);
-        b.setOnClickListener(new View.OnClickListener() {
+    // ---- My finances: what comes in, what goes out, what you own and owe, and the bank.
+
+    private void showFinances() {
+        if (game == null) return;
+        LinearLayout content = ui.column();
+        content.setPadding(ui.dp(12), 0, ui.dp(12), ui.dp(24));
+        finances = ui.page("Мои финансы", content);
+        fillFinances(content);
+        finances.show();
+    }
+
+    private void fillFinances(final LinearLayout content) {
+        content.removeAllViews();
+        final Player p = game.human();
+        final boolean myTurn = game.waitingRoll && game.current() == p && !game.finished;
+        int cf = p.cashflow(), expenses = p.expenses();
+
+        // Summary
+        LinearLayout sum = ui.card();
+        sum.addView(ui.text("Денежный поток в месяц", 14, SOFT, false));
+        sum.addView(ui.text(signed(cf), 30, cf >= 0 ? GREEN : RED, true));
+        sum.addView(ui.text("= доходы " + money(p.income()) + " − расходы " + money(expenses), 13, MUTED, false));
+        LinearLayout stats = ui.row();
+        stats.addView(stat("Наличные", money(p.cash)), ui.weight(1, ViewGroup.LayoutParams.WRAP_CONTENT));
+        stats.addView(stat("Пассивный доход", money(p.passive())), ui.weight(1, ViewGroup.LayoutParams.WRAP_CONTENT));
+        sum.addView(stats, ui.fill(12));
+        Ui.Meter m = new Ui.Meter(this);
+        float share = expenses == 0 ? 1 : p.passive() / (float) expenses;
+        m.set(share, share >= 1 ? GREEN : ACCENT);
+        LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(10));
+        mp.topMargin = ui.dp(12);
+        sum.addView(m, mp);
+        sum.addView(ui.text(p.free() ? "🎉 Вы свободны: пассивный доход больше расходов."
+                : "До свободы не хватает " + money(expenses - p.passive()) + " пассивного дохода в месяц.", 13, SOFT, false), ui.fill(6));
+        content.addView(sum, ui.fill(4));
+
+        // Income
+        LinearLayout in = section(content, "Доходы");
+        in.addView(ui.line("Зарплата", money(p.job.salary), INK, false));
+        in.addView(ui.line("Пассивный доход", money(p.passive()), GREEN, false));
+        in.addView(ui.divider());
+        in.addView(ui.line("Всего", money(p.income()), INK, true));
+
+        // Costs
+        LinearLayout out = section(content, "Расходы");
+        out.addView(ui.line("Налоги", money(p.job.tax), INK, false));
+        if (!p.homePaid && p.job.home > 0) out.addView(ui.line("Ипотека за жильё", money(p.job.home), INK, false));
+        if (!p.carPaid && p.job.car > 0) out.addView(ui.line("Автокредит", money(p.job.car), INK, false));
+        if (!p.cardPaid && p.job.card > 0) out.addView(ui.line(Region.current.cardName, money(p.job.card), INK, false));
+        out.addView(ui.line("Еда, связь, транспорт", money(p.job.other), INK, false));
+        if (p.children > 0) out.addView(ui.line("Дети (" + p.children + ")", money(p.children * p.job.child), INK, false));
+        if (p.loan > 0) out.addView(ui.line("Кредит банка", money(p.loanPayment()), RED, false));
+        out.addView(ui.divider());
+        out.addView(ui.line("Всего", money(expenses), INK, true));
+
+        // What you own
+        LinearLayout own = section(content, "Активы");
+        if (p.assets.isEmpty() && p.stocks.isEmpty()) own.addView(ui.text("Пока ничего. Ищите выгодные сделки на клетках 🤝 «Сделка».", 14, SOFT, false));
+        for (Asset a : p.assets) {
+            LinearLayout r = ui.line(a.name, signed(a.cf) + " / мес", a.cf >= 0 ? GREEN : RED, false);
+            own.addView(r);
+            own.addView(ui.text("Куплено за " + money(a.cost) + (a.mortgage > 0 ? " · ипотека " + money(a.mortgage) : ""), 12, MUTED, false));
+        }
+        for (String t : p.stocks.keySet()) {
+            if (p.shares(t) == 0) continue;
+            own.addView(ui.line("Акции «" + t + "»", p.shares(t) + " шт.", INK, false));
+            own.addView(ui.text("Куплены за " + money(p.stocks.get(t)[1]) + " · дохода не дают, зарабатывают при продаже", 12, MUTED, false));
+        }
+
+        // What you owe
+        LinearLayout debts = section(content, "Долги");
+        if (!myTurn) debts.addView(ui.text("Гасить долги и брать кредит можно в свой ход, до броска кубика.", 13, MUTED, false));
+        String[] names = {"Ипотека за жильё", "Автокредит", Region.current.cardName};
+        int[] monthly = {p.job.home, p.job.car, p.job.card};
+        boolean any = false;
+        for (int i = 0; i < 3; i++) {
+            final int which = i;
+            int debt = game.debt(p, i);
+            if (debt == 0) continue;
+            any = true;
+            LinearLayout r = ui.row();
+            r.setPadding(0, ui.dp(8), 0, ui.dp(8));
+            LinearLayout t = ui.column();
+            t.addView(ui.text(names[i], 15, INK, true));
+            t.addView(ui.text(money(debt) + " · платёж " + money(monthly[i]) + "/мес", 13, SOFT, false));
+            r.addView(t, ui.weight(1, ViewGroup.LayoutParams.WRAP_CONTENT));
+            boolean can = myTurn && p.cash >= debt;
+            Button b = ui.button(p.cash >= debt ? "Погасить" : "Мало денег", can ? PRIMARY : SECONDARY);
+            b.setTextSize(14);
+            ui.enable(b, can);
+            b.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    game.payOff(p, which);
+                    save();
+                    fillFinances(content);
+                }
+            });
+            r.addView(b, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ui.dp(40)));
+            debts.addView(r);
+        }
+        if (!any) debts.addView(ui.text("Долгов нет 👍", 14, GREEN, true));
+
+        // The bank
+        LinearLayout bank = section(content, "Кредит банка");
+        bank.addView(ui.line("Ставка", Math.round(Region.current.loanRate * 100) + "% годовых", INK, false));
+        bank.addView(ui.line("Ваш долг", money(p.loan), p.loan > 0 ? RED : INK, false));
+        bank.addView(ui.line("Платёж в месяц", money(p.loanPayment()), INK, false));
+        bank.addView(ui.text("Сумма (кратно " + money(Game.loanStep()) + "):", 13, SOFT, false), ui.fill(8));
+        final EditText amount = ui.number(Game.loanStep());
+        bank.addView(amount, ui.fill(6));
+        LinearLayout quick = ui.row();
+        int[] steps = {1, 5, 10};
+        for (final int k : steps) {
+            Button q = ui.button(money(Game.loanStep() * k), SECONDARY);
+            q.setTextSize(13);
+            q.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    amount.setText(String.valueOf(Game.loanStep() * k));
+                }
+            });
+            LinearLayout.LayoutParams lp = ui.weight(1, ui.dp(38));
+            if (quick.getChildCount() > 0) lp.setMarginStart(ui.dp(6));
+            quick.addView(q, lp);
+        }
+        bank.addView(quick, ui.fill(8));
+        LinearLayout acts = ui.row();
+        Button take = ui.button("Взять", PRIMARY);
+        Button give = ui.button("Погасить", SECONDARY);
+        ui.enable(take, myTurn);
+        ui.enable(give, myTurn && p.loan > 0 && p.cash > 0);
+        take.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
-                r.run();
+                game.takeLoan(p, read(amount));
                 save();
-                d.dismiss();
-                showFinances();
+                fillFinances(content);
             }
         });
-        box.addView(b, params(dp(8), dp(48)));
-    }
-
-    // ---- Little helpers
-
-    private TextView text(int sp, int color, boolean bold) {
-        TextView t = new TextView(this);
-        t.setTextSize(sp);
-        t.setTextColor(color);
-        if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
-        return t;
-    }
-
-    private Button button(String label, boolean main) {
-        Button b = new Button(this);
-        b.setText(label);
-        b.setAllCaps(false);
-        b.setTextSize(15);
-        b.setTypeface(Typeface.DEFAULT_BOLD);
-        b.setGravity(Gravity.CENTER);
-        GradientDrawable bg = new GradientDrawable();
-        bg.setCornerRadius(dp(24));
-        if (main) {
-            bg.setColor(ACCENT);
-            b.setTextColor(0xFFFFFFFF);
-        } else {
-            bg.setColor(0xFFFFFFFF);
-            bg.setStroke(dp(1), 0xFFC8CBD0);
-            b.setTextColor(INK);
+        give.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                game.repayLoan(p, read(amount));
+                save();
+                fillFinances(content);
+            }
+        });
+        LinearLayout.LayoutParams tp = ui.weight(1, ui.dp(48));
+        tp.setMarginEnd(ui.dp(8));
+        acts.addView(take, tp);
+        acts.addView(give, ui.weight(1, ui.dp(48)));
+        bank.addView(acts, ui.fill(10));
+        if (p.loan > 0) {
+            Button all = ui.button("Погасить весь кредит (" + money(p.loan) + ")", GHOST);
+            ui.enable(all, myTurn && p.cash >= p.loan);
+            all.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    game.repayLoan(p, p.loan);
+                    save();
+                    fillFinances(content);
+                }
+            });
+            bank.addView(all, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(44)));
         }
-        b.setBackground(bg);
-        b.setStateListAnimator(null);
-        return b;
+
+        // A new game
+        Button restart = ui.button("Начать новую игру", DANGER);
+        restart.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                confirmRestart();
+            }
+        });
+        LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(48));
+        rp.topMargin = ui.dp(20);
+        content.addView(restart, rp);
     }
 
-    private LinearLayout.LayoutParams params(int top, int height) {
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, height);
-        p.topMargin = top;
-        return p;
+    private LinearLayout section(LinearLayout content, String title) {
+        LinearLayout c = ui.card();
+        c.addView(ui.title(title));
+        content.addView(c, ui.fill(12));
+        return c;
     }
 
-    private int dp(float v) {
-        return Math.round(v * getResources().getDisplayMetrics().density);
+    private LinearLayout stat(String label, String value) {
+        LinearLayout s = ui.column();
+        s.addView(ui.text(label, 12, MUTED, false));
+        s.addView(ui.text(value, 17, INK, true));
+        return s;
+    }
+
+    private int read(EditText e) {
+        try {
+            return Math.max(0, Integer.parseInt(e.getText().toString().trim()));
+        } catch (NumberFormatException x) {
+            return 0;
+        }
+    }
+
+    private void confirmRestart() {
+        LinearLayout box = ui.column();
+        box.addView(ui.text("Начать новую игру?", 20, INK, true));
+        box.addView(ui.text("Текущая игра будет потеряна.", 15, SOFT, false), ui.fill(6));
+        final Dialog d = ui.sheet(box, true);
+        addButton(box, "Начать заново", DANGER, 18, new Runnable() {
+            public void run() {
+                d.dismiss();
+                if (finances != null) finances.dismiss();
+                handler.removeCallbacksAndMessages(null);
+                game.finished = true;
+                forget();
+                chooseRegion();
+            }
+        });
+        addButton(box, "Отмена", SECONDARY, 8, new Runnable() {
+            public void run() {
+                d.dismiss();
+            }
+        });
+        d.show();
     }
 }

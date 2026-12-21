@@ -58,14 +58,17 @@ final class Profession {
  * The cards are written in US dollars; scale turns them into this money at a level that fits these wages.
  */
 final class Region {
-    final String name, intro, cardName;
+    final String name, flag, intro, cardName;
+    final int loanStep; // bank loans are taken and paid back in round steps of this
     final String prefix, suffix;
     final Locale locale;
     final double scale, loanRate, loanPay; // loanRate a year; loanPay a month, of the debt left
     final Profession[] jobs;
 
-    Region(String name, String prefix, String suffix, Locale locale, double scale, double loanRate, int loanMonths, String cardName, String intro, Profession... jobs) {
+    Region(String flag, String name, String prefix, String suffix, Locale locale, double scale, double loanRate, int loanMonths, int loanStep, String cardName, String intro, Profession... jobs) {
+        this.flag = flag;
         this.name = name;
+        this.loanStep = loanStep;
         this.prefix = prefix;
         this.suffix = suffix;
         this.locale = locale;
@@ -81,7 +84,7 @@ final class Region {
     static final Region[] ALL = {
             // Monthly US dollars, late 2026. Salaries: BLS medians, May 2025. Tax: federal, state and payroll together.
             // Home: a 30-year mortgage at 7.15% (Freddie Mac, Dec 2026). Car: 60 months at 7.5%. Credit card: 22% APR, about 3% a month as the minimum.
-            new Region("США", "$", "", Locale.US, 1, 0.12, 24, "Кредитная карта",
+            new Region("🇺🇸", "США", "$", "", Locale.US, 1, 0.12, 24, 1000, "Кредитная карта",
                     "США, конец 2026: зарплаты по данным BLS (май 2025), ипотека 7,15% (Freddie Mac), автокредит 7,5%, кредитная карта 22%, кредит банка 12% годовых.",
                     //            name            salary  tax  home  car  card other child savings homeDebt carDebt cardDebt
                     new Profession("Учитель",        5330, 1170, 1620, 500, 180, 1400, 350,  4000, 240000, 25000,  6000),
@@ -92,7 +95,7 @@ final class Region {
                     new Profession("Врач",          20350, 6510, 5400, 1200, 450, 3500, 650, 20000, 800000, 60000, 15000)),
             // Monthly roubles, late 2026. Wages: Rosstat and job sites. Income tax (НДФЛ) 13%.
             // Home: a family mortgage at 6% for 30 years. Car: about 10% for 5 years. Card: about 5% of the debt a month.
-            new Region("Россия", "", " ₽", new Locale("ru"), 15, 0.22, 24, "Кредитная карта",
+            new Region("🇷🇺", "Россия", "", " ₽", new Locale("ru"), 15, 0.22, 24, 10000, "Кредитная карта",
                     "Россия, конец 2026: ключевая ставка ЦБ 14%, рыночная ипотека около 18%, у героев семейная ипотека 6%, автокредит около 10%, НДФЛ 13%. Кредит банка в игре 22% годовых (оценка).",
                     new Profession("Учитель",        63100,  8200, 21000, 10600, 3000, 14000,  7000,  40000, 3500000,  500000,  60000),
                     new Profession("Медсестра",      55000,  7150, 18000,     0, 2500, 22000,  7000,  30000, 3000000,       0,  50000),
@@ -100,19 +103,21 @@ final class Region {
                     new Profession("Инженер",       100000, 13000, 30000, 15900, 4000, 27000,  9000,  80000, 5000000,  750000,  80000),
                     new Profession("Врач",          122000, 15860, 36000, 15900, 5000, 36000, 10000, 100000, 6000000,  750000, 100000),
                     new Profession("Программист",   145000, 18850, 42000, 21200, 5000, 42000, 11000, 150000, 7000000, 1000000, 100000)),
-            // Monthly manats. The lowest wage is 1410 TMT since 2025, wages rise about 10% a year, income tax 10%.
-            // Home: a state mortgage at 1% for 30 years. Car: about 10% for 5 years. Gadgets: 12 months by instalments.
-            new Region("Туркменистан", "", " TMT", new Locale("ru"), 0.45, 0.10, 36, "Рассрочка за технику",
-                    "Туркменистан: минимальная зарплата 1410 манат с 2025 года и рост около 10% в год, налог 10%, льготная ипотека 1% на 30 лет. Кредит банка в игре 10% годовых (оценка).",
-                    new Profession("Учитель",        2000, 200, 480,   0, 250,  800, 250,  4000, 150000,     0, 3000),
-                    new Profession("Медсестра",      1800, 180, 450,   0, 250,  750, 250,  3500, 140000,     0, 3000),
-                    new Profession("Водитель",       2800, 280, 480, 530, 250,  900, 250,  3000, 150000, 25000, 3000),
-                    new Profession("Врач",           3200, 320, 640, 340, 330, 1100, 300,  6000, 200000, 16000, 4000),
-                    new Profession("Инженер",        4000, 400, 800, 430, 330, 1300, 300,  8000, 250000, 20000, 4000),
-                    new Profession("Программист",    6000, 600, 970, 530, 500, 1800, 400, 12000, 300000, 25000, 6000)),
+            // Monthly manats, 2026. Wages start at about 3000 TMT; income tax 10%. Banks: a home loan is up to 70% of the price for 10 years
+            // at 7%, other loans at most 7% a year. Rent: about 4000 TMT for 1 room, 6000 for 2; a flat costs from about 800 000 TMT.
+            // The heroes pay off what is left of a home loan at 7% over 10 years; a car loan at 7% over 5 years; gadgets over 12 months.
+            new Region("🇹🇲", "Туркменистан", "", " TMT", new Locale("ru"), 1, 0.07, 60, 1000, "Рассрочка за технику",
+                    "Туркменистан, 2026: зарплаты от 3 000 TMT, налог 10%, ипотека — до 70% цены на 10 лет под 7%, кредиты — до 7% годовых. Квартиры стоят от 800 000 TMT, аренда 1-комнатной около 4 000 TMT, 2-комнатной около 6 000 TMT. В игре сделки — выгодные предложения ниже рынка: по рыночной цене квартира с ипотекой приносит убыток.",
+                    //            name           salary tax  home  car  tech other child savings homeDebt carDebt techDebt
+                    new Profession("Учитель",        3000, 300,  700,   0, 250, 1300, 300,  5000,  60000,     0, 3000),
+                    new Profession("Медсестра",      3000, 300,  580,   0, 250, 1400, 300,  5000,  50000,     0, 3000),
+                    new Profession("Водитель",       4000, 400,  700, 790, 250, 1400, 300,  6000,  60000, 40000, 3000),
+                    new Profession("Врач",           4500, 450,  930, 600, 330, 1600, 350,  8000,  80000, 30000, 4000),
+                    new Profession("Инженер",        6000, 600, 1390, 790, 330, 2000, 400, 12000, 120000, 40000, 4000),
+                    new Profession("Программист",    8000, 800, 2320, 990, 500, 2400, 450, 15000, 200000, 50000, 6000)),
             // Monthly euros, Germany as the example, late 2026. Gross wages from salary surveys; tax and social insurance about 35%.
             // Home: about 4.1% (10-year fixed). Car: about 6% for 5 years. Overdraft (Dispo) on the account.
-            new Region("Европа (Германия)", "", " €", Locale.GERMANY, 0.9, 0.07, 36, "Овердрафт",
+            new Region("🇪🇺", "Европа (Германия)", "", " €", Locale.GERMANY, 0.9, 0.07, 36, 1000, "Овердрафт",
                     "Европа (Германия), конец 2026: ипотека около 4,1% на 10 лет, налоги и соцвзносы около 35% зарплаты. Кредит банка в игре 7% годовых (оценка).",
                     new Profession("Дальнобойщик",   3300, 1080,  850, 290,  90,  760, 250,  4000, 175000, 15000, 3000),
                     new Profession("Медсестра",      3900, 1330, 1060, 290,  90,  850, 250,  6000, 220000, 15000, 3000),

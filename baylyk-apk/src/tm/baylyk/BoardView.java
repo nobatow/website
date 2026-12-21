@@ -7,19 +7,21 @@ import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.view.View;
 
-/** The board: 24 cells round a 7 x 7 square, the players' chips on them, and the turn in the middle. */
+/** The board: 24 cells round a 7 x 7 square, the players' chips on them, and the turn and the dice in the middle. */
 final class BoardView extends View {
-    static final int[] CELL_COLORS = {0xFF2E9E5B, 0xFF2F6FE4, 0xFF7A4CC2, 0xFFE0533D, 0xFFD6488F, 0xFFE09A1F, 0xFF5B6270};
+    static final int[] CELL_COLORS = {0xFF17915A, 0xFF2F6FE4, 0xFF7A4CC2, 0xFFE0533D, 0xFFD6488F, 0xFFE0951A, 0xFF5B6270};
+    static final String[] CELL_ICONS = {"💰", "🤝", "📈", "🧾", "❤️", "👶", "⚠️"};
 
     private Game game;
-    private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG), text = new Paint(Paint.ANTI_ALIAS_FLAG), ring = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG), text = new Paint(Paint.ANTI_ALIAS_FLAG), ring = new Paint(Paint.ANTI_ALIAS_FLAG), icon = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF r = new RectF();
 
     BoardView(Context c) {
         super(c);
         text.setColor(0xFFFFFFFF);
         text.setTextAlign(Paint.Align.CENTER);
-        text.setTypeface(Typeface.DEFAULT_BOLD);
+        text.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        icon.setTextAlign(Paint.Align.CENTER);
         ring.setStyle(Paint.Style.STROKE);
         ring.setColor(0xFFFFFFFF);
     }
@@ -45,60 +47,88 @@ final class BoardView extends View {
 
     @Override
     protected void onDraw(Canvas canvas) {
-        float pad = dp(8), cell = (getWidth() - 2 * pad) / 7f, gap = dp(2);
+        float pad = dp(4), cell = (getWidth() - 2 * pad) / 7f, gap = dp(2);
         for (int i = 0; i < Game.BOARD.length; i++) {
             int[] s = spot(i);
             int type = Game.BOARD[i];
             r.set(pad + s[0] * cell + gap, pad + s[1] * cell + gap, pad + (s[0] + 1) * cell - gap, pad + (s[1] + 1) * cell - gap);
             fill.setColor(CELL_COLORS[type]);
-            canvas.drawRoundRect(r, dp(8), dp(8), fill);
-            fit(Game.CELL_NAMES[type], r.width() - dp(6), dp(11));
-            canvas.drawText(Game.CELL_NAMES[type], r.centerX(), r.top + dp(14), text);
+            canvas.drawRoundRect(r, dp(10), dp(10), fill);
+            icon.setTextSize(cell * 0.30f);
+            canvas.drawText(CELL_ICONS[type], r.centerX(), r.top + cell * 0.40f, icon);
+            fit(Game.CELL_NAMES[type], r.width() - dp(4), dp(10));
+            canvas.drawText(Game.CELL_NAMES[type], r.centerX(), r.bottom - cell * 0.13f, text);
         }
+
+        // The middle: a soft field with the round, whose turn, and the dice.
+        r.set(pad + cell + gap * 3, pad + cell + gap * 3, pad + cell * 6 - gap * 3, pad + cell * 6 - gap * 3);
+        fill.setColor(0xFFF3F5F9);
+        canvas.drawRoundRect(r, dp(18), dp(18), fill);
         if (game == null) return;
+
+        float mx = getWidth() / 2f, top = r.top + dp(30);
+        Paint t = new Paint(text);
+        Player p = game.current();
+        t.setColor(0xFF8A909C);
+        t.setTextSize(dp(13));
+        canvas.drawText(Region.current.flag + "  " + Region.current.name + " · раунд " + game.round, mx, top, t);
+        t.setColor(p.color);
+        t.setTextSize(dp(19));
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        canvas.drawText(game.finished ? "Игра окончена" : "Ходит: " + p.name, mx, top + dp(28), t);
+        if (game.lastDice > 0) drawDice(canvas, mx, top + dp(44), cell * 1.35f, game.lastDice);
+        if (p.charity > 0 && !game.finished) {
+            t.setTypeface(Typeface.DEFAULT);
+            t.setTextSize(dp(12));
+            t.setColor(0xFFD6488F);
+            canvas.drawText("❤️ ещё " + p.charity + " хода с 2 кубиками", mx, r.bottom - dp(14), t);
+        }
 
         // Chips: one place for each player in the lower half of the cell.
         int n = game.players.size();
         for (int k = 0; k < n; k++) {
-            Player p = game.players.get(k);
-            int[] s = spot(p.pos);
-            float cx = pad + s[0] * cell + cell * (k + 1) / (n + 1f), cy = pad + s[1] * cell + cell * 0.66f, rad = cell * 0.15f;
-            fill.setColor(p.color);
+            Player o = game.players.get(k);
+            int[] s = spot(o.pos);
+            float cx = pad + s[0] * cell + cell * (k + 1) / (n + 1f), cy = pad + s[1] * cell + cell * 0.62f, rad = cell * 0.14f;
+            fill.setColor(0x33000000);
+            canvas.drawCircle(cx, cy + dp(1.5f), rad, fill);
+            fill.setColor(o.color);
             canvas.drawCircle(cx, cy, rad, fill);
-            ring.setStrokeWidth(dp(p == game.current() ? 3 : 1.5f));
+            ring.setStrokeWidth(dp(o == game.current() ? 3 : 1.5f));
             canvas.drawCircle(cx, cy, rad, ring);
         }
+    }
 
-        // The middle: whose turn, the dice, the round.
-        float mx = getWidth() / 2f, top = pad + cell * 1.4f;
-        Paint t = new Paint(text);
-        Player p = game.current();
-        t.setColor(0xFF14171C);
-        t.setTextSize(dp(15));
-        t.setTypeface(Typeface.DEFAULT);
-        canvas.drawText("Раунд " + game.round, mx, top, t);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
-        t.setTextSize(dp(22));
-        t.setColor(p.color);
-        canvas.drawText(game.finished ? "Игра окончена" : "Ходит: " + p.name, mx, top + dp(32), t);
-        if (game.lastDice > 0) {
-            float d = cell * 1.3f;
-            r.set(mx - d / 2, top + dp(52), mx + d / 2, top + dp(52) + d);
-            fill.setColor(0xFFFFFFFF);
-            canvas.drawRoundRect(r, dp(14), dp(14), fill);
-            Paint edge = new Paint(ring);
-            edge.setColor(0xFFC8CBD0);
-            edge.setStrokeWidth(dp(2));
-            canvas.drawRoundRect(r, dp(14), dp(14), edge);
+    /** A white die with pips for 1 to 6, a number for more (two dice). */
+    private void drawDice(Canvas canvas, float mx, float top, float d, int value) {
+        RectF b = new RectF(mx - d / 2, top, mx + d / 2, top + d);
+        fill.setColor(0x22000000);
+        canvas.drawRoundRect(new RectF(b.left, b.top + dp(2), b.right, b.bottom + dp(2)), dp(14), dp(14), fill);
+        fill.setColor(0xFFFFFFFF);
+        canvas.drawRoundRect(b, dp(14), dp(14), fill);
+        fill.setColor(0xFF14171C);
+        if (value > 6) {
+            Paint t = new Paint(text);
             t.setColor(0xFF14171C);
-            t.setTextSize(d * 0.55f);
-            canvas.drawText(String.valueOf(game.lastDice), mx, r.centerY() + d * 0.2f, t);
+            t.setTypeface(Typeface.DEFAULT_BOLD);
+            t.setTextSize(d * 0.5f);
+            canvas.drawText(String.valueOf(value), mx, b.centerY() + d * 0.18f, t);
+            return;
         }
-        if (p.charity > 0 && !game.finished) {
-            t.setTypeface(Typeface.DEFAULT);
-            t.setTextSize(dp(13));
-            t.setColor(0xFFD6488F);
-            canvas.drawText("Ещё " + p.charity + " хода с 2 кубиками", mx, pad + cell * 5.6f, t);
+        float q = d / 4, rad = d * 0.08f, cx = b.centerX(), cy = b.centerY();
+        boolean odd = value % 2 == 1;
+        if (odd) canvas.drawCircle(cx, cy, rad, fill);
+        if (value >= 2) {
+            canvas.drawCircle(cx - q, cy - q, rad, fill);
+            canvas.drawCircle(cx + q, cy + q, rad, fill);
+        }
+        if (value >= 4) {
+            canvas.drawCircle(cx + q, cy - q, rad, fill);
+            canvas.drawCircle(cx - q, cy + q, rad, fill);
+        }
+        if (value == 6) {
+            canvas.drawCircle(cx - q, cy, rad, fill);
+            canvas.drawCircle(cx + q, cy, rad, fill);
         }
     }
 
