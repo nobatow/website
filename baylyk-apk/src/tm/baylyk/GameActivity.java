@@ -272,7 +272,7 @@ public class GameActivity extends Activity implements Game.Listener {
         if (!p.homePaid) s.append("\nИпотека: ").append(money(p.job.homeDebt));
         if (!p.carPaid) s.append("\nАвтокредит: ").append(money(p.job.carDebt));
         if (!p.cardPaid) s.append("\nКредитная карта: ").append(money(p.job.cardDebt));
-        if (p.loan > 0) s.append("\nКредит банка: ").append(money(p.loan)).append(" (10% в месяц)");
+        if (p.loan > 0) s.append("\nКредит банка: ").append(money(p.loan)).append(" (12% годовых, платёж ").append(money(p.loanPayment())).append("/мес)");
 
         TextView statement = text(15, INK, false);
         statement.setText(s);

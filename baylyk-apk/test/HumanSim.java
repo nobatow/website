@@ -5,6 +5,7 @@ import java.util.Random;
 
 /** Games with 1 "person" who taps random buttons, to run every dialog path of the rules. */
 public class HumanSim {
+    static final java.util.List<String> LOG = new java.util.ArrayList<String>();
     public static void main(String[] args) {
         int games = 500, asks = 0, finished = 0;
         for (int g = 0; g < games; g++) {
@@ -13,7 +14,7 @@ public class HumanSim {
             final Game[] box = new Game[1];
             final int[] count = new int[1];
             Game game = new Game(rnd, new Game.Listener() {
-                public void log(String line) { }
+                public void log(String line) { LOG.add(line); if (LOG.size() > 12) LOG.remove(0); }
                 public void changed() { box[0].human().expenses(); }
                 public void later(Runnable r, long ms) { queue.add(r); }
                 public void ask(final Game.Ask a) {
@@ -36,7 +37,10 @@ public class HumanSim {
             if (g % 2 == 0) game.players.add(new Player("Бот 2", true, 0, Profession.ALL[rnd.nextInt(Profession.ALL.length)]));
             game.start();
             int steps = 0;
-            while (!queue.isEmpty() && !game.finished && steps < 300000) { queue.poll().run(); steps++; }
+            while (!queue.isEmpty() && !game.finished && steps < 300000) {
+                queue.poll().run(); steps++;
+                for (Player p : game.players) if (p.cash < 0) { for (String l : LOG) System.out.println(l); throw new IllegalStateException(p.name + " negative cash " + p.cash + " loan " + p.loan); }
+            }
             if (game.finished) finished++;
             asks += count[0];
             for (Player p : game.players) if (p.cash < 0) throw new IllegalStateException("negative cash " + p.cash);

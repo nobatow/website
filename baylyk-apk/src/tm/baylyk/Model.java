@@ -15,7 +15,7 @@ final class Model {
     }
 
     static String money(long v) {
-        return NumberFormat.getIntegerInstance(new Locale("ru")).format(v) + " TMT";
+        return (v < 0 ? "−$" : "$") + NumberFormat.getIntegerInstance(Locale.US).format(Math.abs(v));
     }
 
     static String signed(long v) {
@@ -43,14 +43,16 @@ final class Profession {
         this.cardDebt = cardDebt;
     }
 
+    // Monthly US dollars, late 2026. Salaries: BLS medians, May 2025. Tax: federal, state and payroll together.
+    // Home: a 30-year mortgage at 7.15% (Freddie Mac, Dec 2026). Car: 60 months at 7.5%. Credit card: 22% APR, about 3% a month as the minimum.
     static final Profession[] ALL = {
-            new Profession("Учитель", 3300, 500, 400, 100, 100, 800, 150, 1200, 40000, 5000, 3000),
-            new Profession("Медсестра", 3000, 450, 400, 100, 120, 750, 150, 1500, 35000, 5000, 4000),
-            new Profession("Водитель такси", 2800, 400, 350, 300, 100, 700, 150, 1000, 30000, 15000, 3000),
-            new Profession("Инженер", 5000, 900, 700, 200, 150, 1100, 250, 2000, 70000, 10000, 5000),
-            new Profession("Менеджер", 6000, 1100, 900, 250, 200, 1300, 300, 2500, 90000, 12000, 6000),
-            new Profession("Программист", 7000, 1400, 1000, 300, 200, 1500, 350, 3000, 100000, 15000, 7000),
-            new Profession("Врач", 10000, 2000, 1600, 400, 300, 2000, 500, 4000, 160000, 20000, 10000),
+            //            name            salary  tax  home  car  card other child savings homeDebt carDebt cardDebt
+            new Profession("Учитель",        5330, 1170, 1620, 500, 180, 1400, 350,  4000, 240000, 25000,  6000),
+            new Profession("Дальнобойщик",   4890, 1030, 1490, 700, 150, 1300, 350,  3000, 220000, 35000,  5000),
+            new Profession("Медсестра",      8130, 1950, 2030, 600, 210, 1800, 450,  6000, 300000, 30000,  7000),
+            new Profession("Инженер",        8680, 2260, 2570, 700, 240, 1900, 500, 10000, 380000, 35000,  8000),
+            new Profession("Программист",   11330, 3170, 3380, 800, 300, 2400, 550, 15000, 500000, 40000, 10000),
+            new Profession("Врач",          20350, 6510, 5400, 1200, 450, 3500, 650, 20000, 800000, 60000, 15000),
     };
 }
 
@@ -94,8 +96,21 @@ final class Player {
         return sum;
     }
 
+    static final double LOAN_RATE = 0.12, LOAN_PAY = 0.0471; // a year; a month, of the debt left (a 2-year personal loan at 12%, Fed: 11.9%)
+
     int loanPayment() {
-        return loan / 10;
+        return loan == 0 ? 0 : (int) Math.ceil(loan * LOAN_PAY);
+    }
+
+    /** After a payday: the part of the payment above the interest lowers the debt. */
+    void amortize(int paid) {
+        if (loan == 0) return;
+        loan -= Math.max(0, paid - (int) Math.round(loan * LOAN_RATE / 12));
+        if (loan < 100) loan = 0;
+    }
+
+    static int paymentFor(int loan) {
+        return (int) Math.ceil(loan * LOAN_PAY);
     }
 
     int expenses() {

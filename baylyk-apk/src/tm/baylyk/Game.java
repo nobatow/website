@@ -79,6 +79,7 @@ public final class Game {
 
     void start() {
         ui.log("Цель: пассивный доход больше всех расходов. Тогда вы финансово свободны.");
+        ui.log("Цифры как в США в конце 2026: зарплаты по данным BLS, ипотека 7,15%, автокредит 7,5%, кредитка 22%, банковский кредит 12% годовых.");
         for (Player p : players) ui.log(p.name + " — " + p.job.name + ", поток " + signed(p.cashflow()) + " в месяц.");
         startTurn();
     }
@@ -169,9 +170,10 @@ public final class Game {
     }
 
     private void payday(Player p) {
-        int cf = p.cashflow();
+        int cf = p.cashflow(), loanPay = p.loanPayment();
         if (cf >= 0) p.cash += cf;
         else pay(p, -cf);
+        p.amortize(loanPay);
         ui.log(p.name + ": день зарплаты, поток " + signed(cf) + ".");
     }
 
@@ -182,7 +184,7 @@ public final class Game {
             deal(p, Bot.wantsBig(p) ? big.draw() : small.draw());
             return;
         }
-        Ask a = ask("Возможность", "Какую сделку посмотреть?\n\nМелкие сделки: взнос до 12 000 TMT, акции.\nКрупные: взнос от 15 000 TMT и большой доход.", "Мелкая", "Крупная");
+        Ask a = ask("Возможность", "Какую сделку посмотреть?\n\nМелкие сделки: взнос до $40 000, акции.\nКрупные: взнос от $50 000 и большой доход.", "Мелкая", "Крупная");
         a.answer = new Answer() {
             public void done(int option, int number) {
                 deal(p, option == 0 ? small.draw() : big.draw());
@@ -218,7 +220,7 @@ public final class Game {
         String msg = c.text + "\n\nЦена: " + money(c.cost) + "\nПервый взнос: " + money(c.down)
                 + (c.cost > c.down ? "\nИпотека: " + money(c.cost - c.down) : "")
                 + "\nДоход: " + signed(c.cf) + " в месяц"
-                + (need > 0 ? "\n\nНе хватает " + money(need) + ". Банк даст кредит " + money(roundUp(need)) + " (платёж " + money(roundUp(need) / 10) + " в месяц)." : "");
+                + (need > 0 ? "\n\nНе хватает " + money(need) + ". Банк даст кредит " + money(roundUp(need)) + " под 12% годовых (платёж " + money(Player.paymentFor(roundUp(need))) + " в месяц)." : "");
         Ask a = ask(c.title, msg, need > 0 ? "Кредит и купить" : "Купить", "Отказаться");
         a.answer = new Answer() {
             public void done(int option, int number) {
@@ -351,7 +353,7 @@ public final class Game {
                 }
                 String msg = c.text + " " + money(price) + ".\n\nВаш актив: " + a.name + "\nКуплен за " + money(a.cost) + ", взнос был " + money(a.down) + ".\nДоход: " + signed(a.cf) + " в месяц."
                         + (a.mortgage > 0 ? "\nИпотека " + money(a.mortgage) + " будет погашена." : "")
-                        + "\n\nНа руки: " + money(gain) + ".";
+                        + (gain >= 0 ? "\n\nНа руки: " + money(gain) + "." : "\n\nЦена ниже ипотеки: придётся доплатить банку " + money(-gain) + ".");
                 Ask q = ask("Рынок: продать?", msg, "Продать", "Оставить");
                 q.answer = new Answer() {
                     public void done(int option, int number) {
@@ -370,7 +372,9 @@ public final class Game {
 
     private void sellAsset(Player p, Asset a, int price) {
         p.assets.remove(a);
-        p.cash += price - a.mortgage;
+        int gain = price - a.mortgage;
+        if (gain >= 0) p.cash += gain;
+        else pay(p, -gain); // the sale does not cover the mortgage: the rest is paid to the bank
         ui.log(p.name + " продаёт: " + a.name + " за " + money(price) + ", на руки " + money(price - a.mortgage) + ".");
     }
 
@@ -432,7 +436,7 @@ public final class Game {
         return ((need + 999) / 1000) * 1000;
     }
 
-    /** Pays from cash; what is missing comes as a bank loan in steps of 1000, at 10% a month. */
+    /** Pays from cash; what is missing comes as a bank loan in steps of 1000, at 12% a year over about 2 years. */
     void pay(Player p, int amount) {
         if (p.cash < amount) {
             int loan = roundUp(amount - p.cash);

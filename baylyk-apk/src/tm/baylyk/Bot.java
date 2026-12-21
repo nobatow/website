@@ -10,7 +10,7 @@ final class Bot {
     }
 
     static boolean wantsBig(Player p) {
-        return p.cash >= 12000;
+        return p.cash >= 60000;
     }
 
     static boolean wantsAsset(Player p, Card c) {
@@ -18,7 +18,8 @@ final class Bot {
         int need = c.down - (p.cash - cushion(p));
         if (need <= 0) return true;
         int loan = Game.roundUp(need);
-        return c.cf - loan / 10 > 0 && loan <= p.job.salary * 4;
+        // A bank loan is paid off in about 2 years, the income stays: worth it if the month still ends above 0.
+        return p.cashflow() + c.cf - Player.paymentFor(loan) > 0 && loan <= c.cf * 36;
     }
 
     /** Shares to buy (above 0), to sell (below 0), or 0. */
