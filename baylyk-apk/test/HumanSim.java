@@ -29,7 +29,7 @@ public class HumanSim {
                     if (taps.nextInt(4) == 0) box[0].takeLoan(p, 1 + taps.nextInt(Game.loanStep() * 5));
                     if (taps.nextInt(3) == 0) box[0].repayLoan(p, taps.nextBoolean() ? p.loan : Game.loanStep());
                     box[0].payOff(p, taps.nextInt(3));
-                    if (Region.current.deposits.length > 0 && taps.nextInt(4) == 0) box[0].openDeposit(p, Region.current.deposits[taps.nextInt(4)], taps.nextInt(p.cash + 1));
+                    if (Region.current.deposits.length > 0 && taps.nextInt(4) == 0) box[0].openDeposit(p, Region.current.deposits[taps.nextInt(Region.current.deposits.length)], taps.nextInt(p.cash + 1));
                     if (!p.deposits.isEmpty() && taps.nextInt(6) == 0) box[0].closeDeposit(p, p.deposits.get(taps.nextInt(p.deposits.size())));
                     if (!p.assets.isEmpty() && taps.nextInt(4) == 0) box[0].payAsset(p, p.assets.get(taps.nextInt(p.assets.size())), taps.nextInt(p.cash + 1));
                     if (taps.nextInt(3) == 0) box[0].payDebt(p, taps.nextInt(3), taps.nextInt(Math.max(1, p.cash + 1)));

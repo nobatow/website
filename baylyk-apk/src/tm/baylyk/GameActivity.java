@@ -265,17 +265,14 @@ public class GameActivity extends Activity implements Game.Listener {
         LinearLayout box = ui.column();
         box.addView(ui.text(Region.current.flag + " Какой режим?", 20, INK, true));
         final Dialog d = ui.sheet(box, false);
-        option(box, "😊", "Обычный", "выгодные сделки ниже рынка, партия на 30–45 раундов", new Runnable() {
+        option(box, "😊", "Обычный", "выгодные сделки ниже рынка, партия короче", new Runnable() {
             public void run() {
                 d.dismiss();
                 Real.on = false;
                 chooseJob();
             }
         });
-        Real.on = true;
-        String terms = Real.params().terms;
-        Real.on = false;
-        option(box, "🔥", "Реальный (трудно)", "настоящие цены, аренда и ипотека: " + terms + ". Квартира в кредит часто в убыток, партия намного дольше", new Runnable() {
+        option(box, "🔥", "Реальный (трудно)", "настоящие цены, банки, вклады и налоги этой страны за 2026 год. Квартира в кредит часто в убыток, партия дольше. Все ставки — в начале игры, в «Событиях»", new Runnable() {
             public void run() {
                 d.dismiss();
                 Real.on = true;
@@ -659,7 +656,7 @@ public class GameActivity extends Activity implements Game.Listener {
         in.addView(ui.line("Зарплата", money(p.salary()), INK, false));
         if (p.raise > 0) in.addView(ui.text("из них повышение +" + money(p.raise), 12, MUTED, false));
         in.addView(ui.line("Пассивный доход", money(p.passive()), GREEN, false));
-        if (p.interest() > 0) in.addView(ui.text("из них проценты по вкладам " + money(p.interest()) + (p.stop > 0 ? " (банк не платит ещё " + p.stop + " мес.)" : ""), 12, p.stop > 0 ? RED : MUTED, false));
+        if (p.interest() > 0) in.addView(ui.text("из них проценты по вкладам " + money(p.interest()) + (p.interest() < p.interestBeforeTax() ? " после налога" : "") + (p.stop > 0 ? " (банк не платит ещё " + p.stop + " мес.)" : ""), 12, p.stop > 0 ? RED : MUTED, false));
         if (p.dividends() > 0) in.addView(ui.text("из них дивиденды " + money(p.dividends()), 12, MUTED, false));
         in.addView(ui.divider());
         in.addView(ui.line("Всего", money(p.income()), INK, true));
@@ -701,7 +698,7 @@ public class GameActivity extends Activity implements Game.Listener {
                 r.setPadding(0, ui.dp(8), 0, ui.dp(8));
                 LinearLayout t = ui.column();
                 t.addView(ui.text(money(dep.amount) + " · +" + money(dep.interest()) + " / мес", 15, INK, true));
-                t.addView(ui.text(dep.kind.name + ", " + percent(dep.kind.rate) + (dep.monthsToFree() == 0 ? " · сейчас без потерь" : " · до срока " + Model.period(dep.monthsToFree()) + ", раньше удержат " + money(dep.penalty())), 12, MUTED, false));
+                t.addView(ui.text(dep.kind.name + ", " + percent(dep.kind.rate) + (dep.kind.term == 1 ? " · можно забрать в любой день" : dep.monthsToFree() == 0 ? " · сейчас без потерь" : " · до срока " + Model.period(dep.monthsToFree()) + ", раньше удержат " + money(dep.penalty())), 12, MUTED, false));
                 r.addView(t, ui.weight(1, ViewGroup.LayoutParams.WRAP_CONTENT));
                 Button out2 = ui.button("Забрать", SECONDARY);
                 out2.setTextSize(14);
@@ -721,7 +718,7 @@ public class GameActivity extends Activity implements Game.Listener {
                     showDeposit(content);
                 }
             });
-            ui.enable(open, myTurn && p.cash >= Region.current.deposits[1].min);
+            ui.enable(open, myTurn && p.cash >= Region.current.deposits[Region.current.deposits.length - 1].min);
         }
 
         // Where the money went: the last costs that came by surprise
@@ -767,10 +764,10 @@ public class GameActivity extends Activity implements Game.Listener {
 
         // The bank
         LinearLayout bank = section(content, "Кредит банка");
-        bank.addView(ui.line("Ставка", Math.round(Region.current.loanRate * 100) + "% годовых", INK, false));
+        bank.addView(ui.line("Ставка", Real.percent(Region.current.rate()) + " годовых", INK, false));
         bank.addView(ui.line("Ваш долг", money(p.loan), p.loan > 0 ? RED : INK, false));
         bank.addView(ui.line("Платёж в месяц", money(p.loanPayment()), INK, false));
-        if (Region.current.loanMax > 0) bank.addView(ui.line("Лимит банка", money(Region.current.loanMax) + " (можно ещё " + money(Game.canLend(p)) + ")", INK, false));
+        if (Region.current.max() > 0) bank.addView(ui.line("Лимит банка", money(Region.current.max()) + " (можно ещё " + money(Game.canLend(p)) + ")", INK, false));
         bank.addView(ui.text("Сумма (кратно " + money(Game.loanStep()) + "):", 13, SOFT, false), ui.fill(8));
         final EditText amount = ui.number(Game.loanStep());
         bank.addView(amount, ui.fill(6));
@@ -839,7 +836,7 @@ public class GameActivity extends Activity implements Game.Listener {
     }
 
     private static String percent(double rate) {
-        return String.valueOf(Math.round(rate * 1000) / 10.0).replace(".0", "").replace('.', ',') + "%";
+        return Real.percent(rate);
     }
 
     /** A new deposit: type the sum, then choose the bank and the term. */
@@ -847,7 +844,7 @@ public class GameActivity extends Activity implements Game.Listener {
         final Player p = game.human();
         LinearLayout box = ui.column();
         box.addView(ui.text("Новый вклад", 20, INK, true));
-        box.addView(ui.text("У вас " + money(p.cash) + ". Проценты приходят каждый месяц. Если забрать раньше срока, проценты за этот срок удержат.", 14, SOFT, false), ui.fill(4));
+        box.addView(ui.text("У вас " + money(p.cash) + ". Проценты приходят каждый месяц" + (Region.current.taxOnInterest == 0 ? "" : Region.current.taxFree > 0 ? ", сверх " + money(Region.current.taxFree) + " в год с них берут налог" : ", с них берут налог") + ". Если забрать раньше срока, проценты за этот срок удержат.", 14, SOFT, false), ui.fill(4));
         box.addView(ui.text("Сумма", 13, MUTED, false), ui.fill(14));
         final EditText sum = ui.number(p.cash / 2 / 100 * 100);
         box.addView(sum, ui.fill(4));
@@ -953,7 +950,7 @@ public class GameActivity extends Activity implements Game.Listener {
             }
         };
         if (p.loan > 0) {
-            box.addView(ui.text("🏦 Кредит банка: " + money(p.loan) + "\nплатёж " + money(p.loanPayment()) + " в месяц, " + Math.round(Region.current.loanRate * 100) + "% годовых", 15, INK, true), ui.fill(16));
+            box.addView(ui.text("🏦 Кредит банка: " + money(p.loan) + "\nплатёж " + money(p.loanPayment()) + " в месяц, " + Real.percent(Region.current.rate()) + " годовых", 15, INK, true), ui.fill(16));
             final int part = Math.min(p.loan, p.cash);
             if (p.cash >= p.loan) {
                 addButton(box, "Погасить весь кредит", PRIMARY, 8, new Runnable() {

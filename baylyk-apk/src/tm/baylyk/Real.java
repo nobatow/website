@@ -54,7 +54,7 @@ final class Real {
         }
 
         String terms() {
-            return String.valueOf(Math.round(rate * 1000) / 10.0).replace(".0", "").replace('.', ',') + "%, " + years + " лет";
+            return percent(rate) + ", " + years + " лет";
         }
     }
 
@@ -63,9 +63,27 @@ final class Real {
     // buildings, 1% for 30 years, 5 of them with interest only, up to 90% of the price (as in Arkadag).
     static final int STARTER_MAX = 705000, RYSGAL_MAX = 1000000;
 
-    static boolean turkmen() {
-        return Region.current.yearly;
+    static boolean in(int region) {
+        return Region.ALL[region] == Region.current;
     }
+
+    static final int USA = 0, RUSSIA = 1, TURKMENISTAN = 2, GERMANY = 3;
+
+    static boolean turkmen() {
+        return in(TURKMENISTAN);
+    }
+
+    // USA: SBA 7(a), at most 5 000 000 for 10 years with 10% own money; the rate caps of Dec 2026 fall with the size of the loan.
+    static double sbaRate(int loan) {
+        return loan <= 50000 ? 0.1375 : loan <= 250000 ? 0.1325 : loan <= 350000 ? 0.1175 : 0.1025;
+    }
+
+    // Germany: KfW StartGeld, up to 200 000 for 10 years, 2 of them with interest only, no own money needed; about 5.5% in autumn 2026.
+    static final int STARTGELD_MAX = 200000;
+
+    // Russia: the family home loan since Oct 2026 outside the two capitals: the rate and the limit go by the number of children.
+    static final double[] FAMILY_RATE = {0, 0.10, 0.08, 0.06};
+    static final int[] FAMILY_MAX = {0, 6000000, 8000000, 10000000};
 
     /** The loans this player may ask for on this card. */
     static List<Offer> offers(Player p, Card c) {
@@ -75,14 +93,32 @@ final class Real {
         if (Cards.BIZ.equals(c.kind)) {
             int owed = 0;
             for (Asset a : p.assets) if (Cards.BIZ.equals(a.kind)) owed += a.mortgage;
-            if (turkmen() && owed + usual <= STARTER_MAX) l.add(new Offer("Кредит предпринимателя 5%", usual, 0.05, 7, 24));
-            else l.add(new Offer(turkmen() ? "Кредит на бизнес 7%" : "С кредитом", usual, r.bizRate, 10, 0));
+            if (in(USA)) {
+                int loan = c.cost / 10 * 9;
+                if ((long) owed + loan <= 5000000) l.add(new Offer("Кредит SBA, взнос 10%", loan, sbaRate(loan), 10, 0));
+            } else if (in(GERMANY) && (long) owed + c.cost <= STARTGELD_MAX) {
+                l.add(new Offer("KfW StartGeld 5,5%", c.cost, 0.055, 10, 24));
+            } else if (in(RUSSIA) && c.favoured && usual >= 500000) {
+                l.add(new Offer("Льготный кредит МСП", usual, 0.105, 10, 0));
+            } else if (turkmen() && owed + usual <= STARTER_MAX) {
+                l.add(new Offer("Кредит предпринимателя 5%", usual, 0.05, 7, 24));
+            }
+            if (l.isEmpty()) l.add(new Offer("Кредит на бизнес " + percent(r.bizRate), usual, r.bizRate, 10, 0));
             return l;
         }
         if (turkmen() && c.newHome && !p.softUsed) l.add(new Offer("Льготная ипотека 1%", c.cost / 10 * 9, 0.01, 30, 60));
+        if (in(RUSSIA) && c.newHome && !p.softUsed && p.children > 0) {
+            int k = Math.min(3, p.children);
+            l.add(new Offer("Семейная ипотека " + percent(FAMILY_RATE[k]), Math.min(usual, FAMILY_MAX[k]), FAMILY_RATE[k], 30, 0));
+        }
         if (turkmen() && usual <= RYSGAL_MAX) l.add(new Offer("Ипотека 6%, Рысгал", usual, 0.06, 15, 0));
-        l.add(new Offer(turkmen() ? "Ипотека 7%" : "С кредитом", usual, r.mortRate, r.mortYears, 0));
+        l.add(new Offer("Ипотека " + percent(r.mortRate), usual, r.mortRate, r.mortYears, 0));
+        if (in(USA)) l.add(new Offer("Ипотека 7,05%, 15 лет", usual, 0.0705, 15, 0)); // the 15-year rate, 6.55%, and half a point for a rental
         return l;
+    }
+
+    static String percent(double rate) {
+        return String.valueOf(Math.round(rate * 10000) / 100.0).replaceAll("\\.0$", "").replace('.', ',') + "%";
     }
 
     static final class Params {
@@ -107,7 +143,7 @@ final class Real {
     // In the order of Region.ALL: USA, Russia, Turkmenistan, Europe.
     static final Params[] ALL = {
             new Params(1, 0.0765, 30, 0.25, 0.30, 0.105,
-                    "ипотека на жильё для сдачи 7,65% на 30 лет, взнос 25%; налоги, страховка и ремонт — около 30% аренды; кредит на бизнес 10,5% на 10 лет",
+                    "вклад до 5% в год, проценты облагаются налогом; ипотека на жильё для сдачи 7,65% на 30 лет или 7,05% на 15 лет, взнос 25% своими деньгами; платежи не больше 50% дохода; кредит SBA на бизнес с взносом 10%, 10,25–13,75%; кредит без залога 11,9%; налоги, страховка и ремонт — около 30% аренды",
                     new Estate[]{
                             new Estate("Квартира-студия", Cards.FLAT, 220000, 1600, "Небольшая квартира в спальном районе."),
                             new Estate("2-комнатная квартира", Cards.FLAT, 300000, 2100, "Квартира рядом с колледжем, её всегда снимают."),
@@ -119,7 +155,7 @@ final class Real {
                             new Estate("Дом на 4 квартиры", Cards.BLOCK, 900000, 6800, "Четыре квартиры с отдельными входами."),
                             new Estate("Дом на 6 квартир", Cards.BLOCK, 1350000, 10200, "Все квартиры сданы.")}),
             new Params(15, 0.184, 20, 0.20, 0.15, 0.22,
-                    "рыночная ипотека 18,4% на 20 лет, взнос 20%; коммуналка и ремонт — около 15% аренды; кредит на бизнес 22% на 10 лет",
+                    "вклад до 14,2% в год; рыночная ипотека 18,4% на 20 лет, взнос 20% своими деньгами; семейная ипотека на новостройку один раз и только с детьми: 10%, 8% или 6% за одного, двух или трёх; кредит на бизнес 22%, льготный для производства и гостиниц 10,5%; кредит наличными 29,5%; коммуналка и ремонт — около 15% аренды",
                     new Estate[]{
                             new Estate("1-комнатная квартира", Cards.FLAT, 6000000, 30000, "Квартира в большом городе, недалеко от метро."),
                             new Estate("2-комнатная квартира", Cards.FLAT, 8500000, 40000, "Квартира в новом доме, есть арендаторы."),
@@ -143,7 +179,7 @@ final class Real {
                             new Estate("Дом на 4 семьи", Cards.BLOCK, 4000000, 22000, "Четыре квартиры, все сданы."),
                             new Estate("Доходный дом на 6 квартир", Cards.BLOCK, 6000000, 33000, "Все квартиры сданы.")}),
             new Params(0.9, 0.041, 25, 0.20, 0.20, 0.07,
-                    "ипотека 4,1% на 25 лет, взнос 20%; налоги, управление и ремонт — около 20% аренды; кредит на бизнес 7% на 10 лет",
+                    "вклад до 3,9% в год; ипотека 4,1% на 25 лет, взнос 20% и ещё 10% цены на налог, нотариуса и маклера — всё своими деньгами; KfW StartGeld для бизнеса 5,5%, до 200 000 €, без своего взноса; кредит без залога 7,7%; налоги, управление и ремонт — около 20% аренды",
                     new Estate[]{
                             new Estate("1-комнатная квартира", Cards.FLAT, 220000, 850, "Квартира в большом городе."),
                             new Estate("2-комнатная квартира", Cards.FLAT, 320000, 1200, "Квартира рядом с университетом."),
@@ -183,6 +219,7 @@ final class Real {
             return c;
         }
         c.down = Model.nice(e.price * p.downShare);
+        if (in(GERMANY)) c.fee = Model.nice(e.price * 0.10); // property tax, notary, land register, agent: 9-13% together
         c.cf = net - pmt(c.cost - c.down, p.mortRate, p.mortYears);
         c.cashCf = net;
         c.rent = e.rent;
@@ -196,6 +233,7 @@ final class Real {
         c.type = Card.ASSET;
         c.title = title;
         c.kind = Cards.BIZ;
+        c.favoured = title.equals("Пекарня") || title.equals("Тепличная ферма") || title.startsWith("Мотель"); // production, farming, tourism
         c.text = text;
         c.cost = Model.nice(usd * p.priceLevel);
         int profit = Model.nice(usdProfit * p.priceLevel);
@@ -215,6 +253,11 @@ final class Real {
         Params p = params();
         List<Card> list = new ArrayList<Card>();
         for (Estate e : p.small) list.add(estate(p, e));
+        if (in(RUSSIA)) {
+            Card c = estate(p, new Estate("1-комнатная в новостройке", Cards.FLAT, 6500000, 32000, "Новый дом в большом городе. Семье с детьми дают семейную ипотеку, один раз; в жизни льготная ставка действует 15 лет."));
+            c.newHome = true;
+            list.add(c);
+        }
         if (turkmen()) {
             Card c = estate(p, new Estate("1-комнатная в новостройке, Аркадаг", Cards.FLAT, 800000, 3500, "Новый дом. Для таких квартир есть льготная ипотека под 1%, но только один раз. Можно ли сдавать такое жильё, в жизни уточняйте в банке."));
             c.newHome = true;
@@ -284,12 +327,12 @@ final class Real {
 
     static List<Card> life() {
         List<Card> l = new ArrayList<Card>();
-        if (!turkmen()) l.add(Card.life(RAISE, "Повышение зарплаты", "Начальник оценил вашу работу: зарплата +7%. Налог тоже вырастет."));
+        if (!Region.current.yearly) l.add(Card.life(RAISE, "Повышение зарплаты", "Начальник оценил вашу работу: зарплата +7%. Налог тоже вырастет."));
         l.add(Card.life(RAISE, "Новая должность", "Вас повысили: зарплата +7%."));
         l.add(Card.life(BONUS, "Премия", "Годовая премия: одна месячная зарплата."));
         if (turkmen()) l.add(Card.life(BANK_STOP, "Банк задержал проценты", "Банк на 3 месяца прекратил платить проценты по вкладам. Так уже было в конце 2024 года."));
-        if (!turkmen()) l.add(Card.life(INFLATION, "Инфляция", "Цены в магазинах выросли: еда, связь и транспорт дорожают на 5% навсегда."));
-        if (!turkmen()) l.add(Card.life(INFLATION, "Подорожала коммуналка", "Свет, газ и вода дорожают: прочие расходы +5% навсегда."));
+        if (!Region.current.yearly) l.add(Card.life(INFLATION, "Инфляция", "Цены в магазинах выросли: еда, связь и транспорт дорожают на 5% навсегда."));
+        if (!Region.current.yearly) l.add(Card.life(INFLATION, "Подорожала коммуналка", "Свет, газ и вода дорожают: прочие расходы +5% навсегда."));
         l.add(Card.life(VACANCY, "Арендатор съехал", "Квартира месяц стоит пустая: нет аренды за месяц."));
         l.add(Card.life(PROPERTY_TAX, "Налог на имущество", "Пришёл налог на недвижимость: 0,3% её стоимости."));
         l.add(Card.life(REFINANCE, "Банк снизил ставку", "Рефинансирование: ставка по вашим кредитам на жильё и бизнес ниже на 1%. Платежи уменьшаются."));
@@ -311,7 +354,7 @@ final class Real {
 
     static String intro() {
         return "Реальный режим: настоящие цены и аренда, " + params().terms + ". Кредит за дом или бизнес уменьшается каждый месяц, а когда он закрыт, весь доход ваш. "
-                + (turkmen() ? "Раз в год зарплата растёт на 10%, а цены и аренда — на 6%; вклад от роста цен не защищён. Ставки взяты с сайтов банков и из прессы, перед настоящим решением уточните их в банке. " : "")
+                + "Раз в год зарплата растёт на " + percent(Region.current.wages) + ", цены — на " + percent(Region.current.prices) + ", аренда — на " + percent(Region.current.rents) + "; вклад от роста цен не защищён. Ставки взяты с сайтов банков и из прессы за 2026 год, перед настоящим решением уточните их в банке. "
                 + "Будет долго и трудно.";
     }
 }

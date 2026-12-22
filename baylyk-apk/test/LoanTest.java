@@ -44,5 +44,32 @@ public class LoanTest {
         p.cash = 300000;
         near("nor with savings, the payment is over 80% of 3000", Game.incomeCovers(p, flat.with(Real.offers(p, flat).get(0))) ? 1 : 0, 0, 0);
         near("but the 1% loan passes", Game.incomeCovers(p, soft.with(one)) ? 1 : 0, 1, 0);
+        // The other countries, against numbers worked out by hand.
+        Region.current = Region.ALL[1];
+        p = new Player("Вы", false, 0, Region.current.jobs[0]);
+        p.deposits.add(new Deposit(Region.current.deposits[0], 2000000, 0));
+        near("Russia: 2 000 000 at 14.2%, a month after tax", p.interest(), 23666 - (23666 - 13333.33) * 0.13, 1);
+        for (Card c : Real.small()) if (c.newHome) soft = c;
+        near("Russia: no family loan without children", Real.offers(p, soft).size(), 1, 0);
+        p.children = 2;
+        near("Russia: two children, 5 200 000 at 8% for 30 years", Real.offers(p, soft).get(0).pay(), 38156, 2);
+        near("Russia: cash loan 100 000 at 29.5% for 5 years", Player.paymentFor(100000), 3205, 6);
+        Region.current = Region.ALL[0];
+        p = new Player("Вы", false, 0, Region.current.jobs[0]);
+        for (Card c : Real.big()) if (c.title.equals("Кафе")) biz = c;
+        near("USA: SBA 360 000 at 10.25% for 10 years", Real.offers(p, biz).get(0).pay(), 4807, 3);
+        near("USA: 10% down", biz.with(Real.offers(p, biz).get(0)).down, 40000, 0);
+        Region.current = Region.ALL[3];
+        p = new Player("Вы", false, 0, Region.current.jobs[0]);
+        p.deposits.add(new Deposit(Region.current.deposits[0], 100000, 0));
+        near("Germany: 100 000 at 3.9%, a month after tax", p.interest(), 325 - (325 - 83.33) * 0.26375, 1);
+        for (Card c : Real.small()) {
+            if (c.title.equals("1-комнатная квартира")) flat = c;
+            if (c.title.equals("Кофейный фургон")) biz = c;
+        }
+        Card way = flat.with(Real.offers(p, flat).get(0));
+        near("Germany: 20% down and 10% costs", way.down, 66000, 0);
+        near("Germany: the loan is without the costs", new Asset(way).mortgage, 176000, 0);
+        near("Germany: StartGeld needs no own money", biz.with(Real.offers(p, biz).get(0)).down, 0, 0);
     }
 }

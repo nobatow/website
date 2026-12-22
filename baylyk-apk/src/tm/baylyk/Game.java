@@ -234,13 +234,13 @@ public final class Game {
         if (Real.on && Region.current.yearly && p.months % 12 == 0 && p.months <= 240) newYear(p);
     }
 
-    /** Once a year in the real mode of Turkmenistan: wages +10%, prices, rents and business profits +6%. Deposits stay as they are. */
+    /** Once a year in the real mode wages, prices, rents and business profits rise, each at its own rate. Deposits stay as they are. */
     private void newYear(Player p) {
-        int up = Math.max(0, Math.min(Model.nice(p.salary() * 0.10), 2 * p.job.salary - p.raise)), more = Model.nice(p.living() * 0.06);
+        int up = Math.max(0, Math.min(Model.nice(p.salary() * Region.current.wages), 2 * p.job.salary - p.raise)), more = Model.nice(p.living() * Region.current.prices);
         p.raise += up;
         p.extra += more;
-        for (Asset a : p.assets) if (a.net > 0) a.earnMore((int) Math.round(a.net * 0.06));
-        ui.log("🗓 " + p.name + ", прошёл год: зарплата +" + money(up) + ", расходы на жизнь +" + money(more) + ", аренда и прибыль +6%.");
+        for (Asset a : p.assets) if (a.net > 0) a.earnMore((int) Math.round(a.net * Region.current.rents));
+        ui.log("🗓 " + p.name + ", прошёл год: зарплата +" + money(up) + ", расходы на жизнь +" + money(more) + ", аренда и прибыль +" + Real.percent(Region.current.rents) + ".");
     }
 
     // ---- Deposits
@@ -351,22 +351,25 @@ public final class Game {
     private void buy(Player p, Card c) {
         pay(p, c.down);
         p.assets.add(new Asset(c));
-        if (c.offer != null && c.newHome && c.offer.grace > 0) p.softUsed = true;
+        if (c.offer != null && c.newHome && (c.offer.name.startsWith("Льготная") || c.offer.name.startsWith("Семейная"))) p.softUsed = true;
         ui.log(p.name + " покупает: " + c.title + " (" + signed(c.cf) + " в месяц).");
     }
 
     /** Why the bank gives no such loan, or null if it does. */
     private String noLoan(Player p, Card way) {
         if (downNotOwn(p, way)) return "взнос только своими деньгами, не хватает " + money(way.down - p.cash);
-        if (!incomeCovers(p, way)) return "все платежи по кредитам были бы больше 80% дохода";
+        if (!incomeCovers(p, way)) return Region.current.maxPayments == 0 ? "ваш месяц ушёл бы в минус" : "все платежи по кредитам были бы больше " + Real.percent(Region.current.maxPayments) + " дохода";
         if (!lends(p, way.down)) return "не хватает " + money(way.down - p.cash) + " на взнос";
         return null;
     }
 
-    /** Where the banks look at income: all loan payments may take 80% of it at most. */
+    /** The bank's look at the income, for a home loan. See Region.maxPayments. */
     static boolean incomeCovers(Player p, Card way) {
-        if (!Region.current.ownDown || !isHome(way.kind) || way.offer == null) return true;
-        return p.loanPayments() + way.offer.pay() <= p.gross() * 0.8;
+        if (!isHome(way.kind) || way.offer == null) return true;
+        Region r = Region.current;
+        double rent = way.rent * r.rentCounts;
+        if (r.maxPayments == 0) return p.cashflow() + Math.min(rent, way.cashCf) - way.offer.pay() >= 0;
+        return p.loanPayments() + way.offer.pay() <= (p.gross() + rent) * r.maxPayments;
     }
 
     /** The real mode: with one of the loans on offer, or for cash. */
@@ -378,7 +381,7 @@ public final class Game {
             for (Card w : ways) if (noLoan(p, w) == null && (best == null || w.cf > best.cf)) best = w;
             int how = Bot.realChoice(p, best, c);
             if (how == 1) buy(p, best);
-            else if (how == 2 && lends(p, c.cost)) buyForCash(p, c);
+            else if (how == 2 && lends(p, c.cost + c.fee)) buyForCash(p, c);
             else ui.log(p.name + " отказывается: " + c.title + ".");
             done();
             return;
@@ -401,7 +404,8 @@ public final class Game {
         for (Card w : ways) {
             Real.Offer o = w.offer;
             a.row("h", "🏦 " + o.name, "");
-            a.row("r", "Первый взнос", money(w.down));
+            a.row("r", "Первый взнос", w.down == 0 ? "не нужен" : money(w.down - w.fee));
+            if (w.fee > 0) a.row("-", "Налог, нотариус, маклер", signed(-w.fee));
             a.row("r", "Кредит", money(o.loan) + " · " + o.terms());
             a.row("-", "Платёж по кредиту", signed(-o.pay()));
             a.row("=", "Итог в месяц", signed(w.cf));
@@ -413,10 +417,10 @@ public final class Game {
         }
 
         a.row("h", "💵 За наличные", "");
-        a.row("r", "Заплатить сразу", money(c.cost));
+        a.row("r", "Заплатить сразу", money(c.cost + c.fee) + (c.fee > 0 ? " с налогом и нотариусом" : ""));
         a.row("=", "Итог в месяц", signed(c.cashCf));
-        addNeed(a, p, c.cost, c.cashCf, flow);
-        if (Region.current.deposits.length > 0) a.row("t", "Для сравнения: " + money(c.cost) + " на вкладе под 10% дали бы " + money((int) (c.cost * 0.10 / 12)) + " в месяц.", "");
+        addNeed(a, p, c.cost + c.fee, c.cashCf, flow);
+        if (Region.current.deposits.length > 0) a.row("t", "Для сравнения: " + money(c.cost) + " на вкладе под " + Real.percent(Region.current.deposits[0].rate) + " дали бы " + money((int) (c.cost * Region.current.deposits[0].rate / 12)) + " в месяц" + (Region.current.taxOnInterest == 0 ? "." : " до налога."), "");
         a.row("t", "У вас " + money(p.cash) + ", ваш поток сейчас " + signed(flow) + " в месяц.", "");
         a.answer = new Answer() {
             public void done(int option, int number) {
@@ -428,7 +432,9 @@ public final class Game {
                     }
                     if (!incomeCovers(p, w)) {
                         ui.log("Банк отказал в ипотеке: " + p.name + " мало зарабатывает для такого платежа.");
-                        tell(p, "🏦 Ипотеку не дали", "Платежи по всем кредитам стали бы " + money(p.loanPayments() + w.offer.pay()) + " в месяц, а банк разрешает не больше 80% дохода: " + money((int) (p.gross() * 0.8)) + ". Увеличьте доход или закройте другие долги.");
+                        tell(p, "🏦 Ипотеку не дали", (Region.current.maxPayments == 0 ? "После платежа " + money(w.offer.pay()) + " ваш месяц ушёл бы в минус, а банк считает весь бюджет семьи."
+                                : "Платежи по всем кредитам стали бы " + money(p.loanPayments() + w.offer.pay()) + " в месяц, а банк разрешает не больше " + Real.percent(Region.current.maxPayments) + " дохода: "
+                                + money((int) ((p.gross() + w.rent * Region.current.rentCounts) * Region.current.maxPayments)) + ".") + " Увеличьте доход или закройте другие долги.");
                         return;
                     }
                     if (!lends(p, w.down)) {
@@ -437,8 +443,8 @@ public final class Game {
                     }
                     buy(p, w);
                 } else if (option == ways.size()) {
-                    if (!lends(p, c.cost)) {
-                        refuse(p, c.cost);
+                    if (!lends(p, c.cost + c.fee)) {
+                        refuse(p, c.cost + c.fee);
                         return;
                     }
                     buyForCash(p, c);
@@ -455,7 +461,7 @@ public final class Game {
 
     /** Where the first payment of a home loan must be the buyer's own cash, and it is not there. */
     static boolean downNotOwn(Player p, Card c) {
-        return Region.current.ownDown && isHome(c.kind) && c.cost > c.down && p.cash < c.down;
+        return (Region.current.ownDown || Real.on) && isHome(c.kind) && c.cost > c.down - c.fee && p.cash < c.down;
     }
 
     /** True if the cash, with what the bank still lends, covers this sum. */
@@ -466,7 +472,7 @@ public final class Game {
 
     /** The bank says no: a sheet for the person, a line for the log; the turn ends. */
     private void refuse(Player p, int now) {
-        String why = "Нужно " + money(now) + ", у вас " + money(p.cash) + ". Банк даёт не больше " + money(Region.current.loanMax) + " на человека"
+        String why = "Нужно " + money(now) + ", у вас " + money(p.cash) + ". Банк даёт не больше " + money(Region.current.max()) + " на человека"
                 + (p.loan > 0 ? ", а у вас уже кредит " + money(p.loan) : "") + ". Можно занять ещё " + money(canLend(p)) + ".";
         ui.log("Банк отказал: " + p.name + " не может занять столько.");
         tell(p, "🏦 Банк отказал", why);
@@ -474,7 +480,7 @@ public final class Game {
 
     private void refuseDown(Player p, Card c) {
         ui.log("Банк отказал в ипотеке: " + p.name + " не хватает своих денег на первый взнос.");
-        tell(p, "🏦 Ипотеку не дали", "Первый взнос " + money(c.down) + " (" + Math.round(100.0 * c.down / c.cost) + "% цены) банк принимает только из ваших наличных, не в долг. У вас " + money(p.cash)
+        tell(p, "🏦 Ипотеку не дали", "Первый взнос " + money(c.down) + " (" + Math.round(100.0 * c.down / c.cost) + "% цены" + (c.fee > 0 ? " вместе с налогом и нотариусом" : "") + ") банк принимает только из ваших наличных, не в долг. У вас " + money(p.cash)
                 + ": не хватает " + money(c.down - p.cash) + ". Копите или продайте что-нибудь.");
     }
 
@@ -490,12 +496,12 @@ public final class Game {
             return;
         }
         int loan = roundUp(need), pay = Player.paymentFor(loan);
-        a.row("-", "Не хватает " + money(need) + ": кредит " + money(loan) + " под " + Math.round(Region.current.loanRate * 100) + "%", signed(-pay));
+        a.row("-", "Не хватает " + money(need) + ": кредит " + money(loan) + " под " + Real.percent(Region.current.rate()), signed(-pay));
         a.row("t", "Ваш поток станет " + signed(flow + monthly - pay) + " в месяц" + (flow + monthly - pay < 0 ? " — минус, каждый месяц придётся занимать!" : "."), "");
     }
 
     private void buyForCash(Player p, Card c) {
-        pay(p, c.cost);
+        pay(p, c.cost + c.fee);
         p.assets.add(new Asset(c, true));
         ui.log(p.name + " покупает за наличные: " + c.title + " (" + signed(c.cashCf) + " в месяц).");
     }
@@ -873,7 +879,7 @@ public final class Game {
 
     /** How much more the bank will lend this player; MAX_VALUE where there is no limit. */
     static int canLend(Player p) {
-        int max = Region.current.loanMax;
+        int max = Region.current.max();
         return max == 0 ? Integer.MAX_VALUE : Math.max(0, max - p.loan);
     }
 
@@ -881,7 +887,7 @@ public final class Game {
         if (amount <= 0) return false;
         int sum = Math.min(roundUp(amount), canLend(p) / loanStep() * loanStep());
         if (sum <= 0) {
-            ui.log("Банк отказал: " + p.name + " уже взял кредит на всю сумму лимита " + money(Region.current.loanMax) + ".");
+            ui.log("Банк отказал: " + p.name + " уже взял кредит на всю сумму лимита " + money(Region.current.max()) + ".");
             return false;
         }
         p.loan += sum;

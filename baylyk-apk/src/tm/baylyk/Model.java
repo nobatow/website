@@ -89,15 +89,57 @@ final class Region {
     final int loanStep; // bank loans are taken and paid back in round steps of this
     int loanMax; // the most a bank lends to one person, all loans together; 0: no limit
     DepositKind[] deposits = {}; // what the banks pay for savings
-    boolean yearly; // the real mode: wages and prices rise once a year
+    boolean yearly; // the real mode: wages, prices and rents rise once a year, by these shares
+    double wages, prices, rents;
+    double taxOnInterest; // tax on deposit interest above a yearly sum; below 0: at the player's own rate
+    int taxFree;
+    double maxPayments, rentCounts; // homes: loan payments may take this share of the income, in which this share of the new rent counts; 0: the month must not end below 0
+    double realRate; // the real mode's rate of a plain bank loan, over realMonths, up to realMax
+    int realMonths, realMax;
+
+    double rate() {
+        return Real.on && realRate > 0 ? realRate : loanRate;
+    }
+
+    double payShare() {
+        if (!Real.on || realRate <= 0) return loanPay;
+        double r = realRate / 12;
+        return r / (1 - Math.pow(1 + r, -realMonths));
+    }
+
+    int max() {
+        return Real.on && realMax > 0 ? realMax : loanMax;
+    }
+
+    Region plainLoan(double rate, int months, int max) {
+        realRate = rate;
+        realMonths = months;
+        realMax = max;
+        return this;
+    }
+
+    Region interestTax(double rate, int free) {
+        taxOnInterest = rate;
+        taxFree = free;
+        return this;
+    }
+
+    Region homeRule(double payments, double rent) {
+        maxPayments = payments;
+        rentCounts = rent;
+        return this;
+    }
 
     Region deposits(DepositKind... kinds) {
         deposits = kinds;
         return this;
     }
 
-    Region yearly() {
+    Region yearly(double wages, double prices, double rents) {
         yearly = true;
+        this.wages = wages;
+        this.prices = prices;
+        this.rents = rents;
         return this;
     }
 
@@ -144,7 +186,10 @@ final class Region {
                     new Profession("Медсестра",      8130, 1950, 2030, 600, 210, 1800, 450,  6000, 300000, 30000,  7000),
                     new Profession("Инженер",        8680, 2260, 2570, 700, 240, 1900, 500, 10000, 380000, 35000,  8000),
                     new Profession("Программист",   11330, 3170, 3380, 800, 300, 2400, 550, 15000, 500000, 40000, 10000),
-                    new Profession("Врач",          20350, 6510, 5400, 1200, 450, 3500, 650, 20000, 800000, 60000, 15000)),
+                    new Profession("Врач",          20350, 6510, 5400, 1200, 450, 3500, 650, 20000, 800000, 60000, 15000))
+                    // Dec 2026: top 1-year CD about 5%, savings accounts about 4%; interest is taxed as wages. Pay +3.0% (BLS, Nov), prices +3.7% (Sep).
+                    .deposits(new DepositKind("Лучший CD, 12 месяцев", 0.05, 12, 1000), new DepositKind("Сберегательный счёт, без срока", 0.04, 1, 100))
+                    .interestTax(-1, 0).yearly(0.03, 0.037, 0.03).homeRule(0.5, 0.75).plainLoan(0.119, 60, 100000),
             // Monthly roubles, late 2026. Wages: Rosstat and job sites. Income tax (НДФЛ) 13%.
             // Home: a family mortgage at 6% for 30 years. Car: about 10% for 5 years. Card: about 5% of the debt a month.
             new Region("🇷🇺", "Россия", "", " ₽", new Locale("ru"), 15, 0.22, 24, 10000, "Кредитная карта",
@@ -154,7 +199,12 @@ final class Region {
                     new Profession("Дальнобойщик",  110000, 14300, 27000, 21200, 4000, 33000,  9000,  60000, 4500000, 1000000,  80000),
                     new Profession("Инженер",       100000, 13000, 30000, 15900, 4000, 27000,  9000,  80000, 5000000,  750000,  80000),
                     new Profession("Врач",          122000, 15860, 36000, 15900, 5000, 36000, 10000, 100000, 6000000,  750000, 100000),
-                    new Profession("Программист",   145000, 18850, 42000, 21200, 5000, 42000, 11000, 150000, 7000000, 1000000, 100000)),
+                    new Profession("Программист",   145000, 18850, 42000, 21200, 5000, 42000, 11000, 150000, 7000000, 1000000, 100000))
+                    // Dec 2026: the top 10 banks pay 12.85-13% (Bank of Russia), single offers up to 14.2%; tax 13% above 160 000 a year.
+                    // Cash loans cost 29.5% all in (Finuslugi). Forecast for 2027: pay +7.6%, prices +4.6%.
+                    .deposits(new DepositKind("Лучшее предложение, 12 месяцев", 0.142, 12, 50000), new DepositKind("10 крупнейших банков, 6 месяцев", 0.13, 6, 10000),
+                            new DepositKind("10 крупнейших банков, 12 месяцев", 0.1285, 12, 10000))
+                    .interestTax(0.13, 160000).yearly(0.076, 0.046, 0.046).homeRule(0.8, 0.75).plainLoan(0.295, 60, 5000000),
             // Monthly manats, 2026. Wages start at about 3000 TMT; income tax 10%. Banks: a home loan is up to 70% of the price for 10 years
             // at 7%, other loans at most 7% a year. Rent: about 4000 TMT for 1 room, 6000 for 2; a flat costs from about 800 000 TMT.
             // The heroes pay off what is left of a home loan at 7% over 10 years; a car loan at 7% over 5 years; gadgets over 12 months.
@@ -166,7 +216,7 @@ final class Region {
                     new Profession("Водитель",       4000, 400,  700, 790, 250, 1400, 300,  6000,  60000, 40000, 3000),
                     new Profession("Врач",           4500, 450,  930, 600, 330, 1600, 350,  8000,  80000, 30000, 4000),
                     new Profession("Инженер",        6000, 600, 1390, 790, 330, 2000, 400, 12000, 120000, 40000, 4000),
-                    new Profession("Программист",    8000, 800, 2320, 990, 500, 2400, 450, 15000, 200000, 50000, 6000)).limit(100000).ownDown().yearly()
+                    new Profession("Программист",    8000, 800, 2320, 990, 500, 2400, 450, 15000, 200000, 50000, 6000)).limit(100000).ownDown().yearly(0.10, 0.06, 0.06).homeRule(0.8, 0)
                     // Rates from the banks' own pages and the press, 2025-2026. They change: a bank must confirm them.
                     .deposits(new DepositKind("Сенагат, 12 месяцев", 0.10, 12, 2000),
                             new DepositKind("Банк «Туркменистан», 12 месяцев", 0.09, 12, 200),
@@ -181,7 +231,11 @@ final class Region {
                     new Profession("Учитель",        4300, 1500, 1210, 390,  90,  760, 300,  8000, 250000, 20000, 3000),
                     new Profession("Инженер",        5500, 2000, 1450, 480, 120,  900, 300, 15000, 300000, 25000, 4000),
                     new Profession("Программист",    6000, 2250, 1690, 480, 120,  900, 300, 20000, 350000, 25000, 4000),
-                    new Profession("Врач",           7300, 2900, 1930, 580, 150, 1000, 350, 25000, 400000, 30000, 5000)),
+                    new Profession("Врач",           7300, 2900, 1930, 580, 150, 1000, 350, 25000, 400000, 30000, 5000))
+                    // Dec 2026: 12-month deposits up to 3.9%, 3.5% with German insurance; tax 26.375% above 1000 a year. Consumer loans 7.7% (Bundesbank).
+                    // Pay +4.3% (Q3), prices +2.6% (Nov), rents +2.2%.
+                    .deposits(new DepositKind("Festgeld, банк ЕС, 12 месяцев", 0.039, 12, 1000), new DepositKind("Festgeld, немецкий банк, 12 месяцев", 0.035, 12, 1000))
+                    .interestTax(0.26375, 1000).yearly(0.043, 0.026, 0.022).homeRule(0, 0.75).plainLoan(0.077, 60, 75000),
     };
 
     static Region current = ALL[0];
@@ -301,7 +355,7 @@ final class Asset {
         kind = c.kind;
         cost = c.cost;
         down = forCash ? c.cost : c.down;
-        mortgage = forCash ? 0 : c.cost - c.down;
+        mortgage = forCash ? 0 : c.offer != null ? c.offer.loan : c.cost - c.down;
         cf = forCash ? c.cashCf : c.cf;
         net = forCash || c.offer != null ? c.cashCf : c.cf;
         if (!forCash && c.offer != null) {
@@ -368,10 +422,18 @@ final class Player {
         return sum;
     }
 
-    int interest() {
+    int interestBeforeTax() {
         int sum = 0;
         for (Deposit d : deposits) sum += d.interest();
         return sum;
+    }
+
+    /** The interest on all deposits a month, after tax. */
+    int interest() {
+        int sum = interestBeforeTax();
+        Region r = Region.current;
+        double share = r.taxOnInterest < 0 ? (job.salary == 0 ? 0 : (double) job.tax / job.salary) : r.taxOnInterest;
+        return sum - (int) Math.round(Math.max(0, sum - r.taxFree / 12.0) * share);
     }
 
     /** Income as a bank sees it, before any loan is paid. */
@@ -401,12 +463,12 @@ final class Player {
     /** After a payday: the part of the payment above the interest lowers the debt. */
     void amortize(int paid) {
         if (loan == 0) return;
-        loan -= Math.max(0, paid - (int) Math.round(loan * Region.current.loanRate / 12));
+        loan -= Math.max(0, paid - (int) Math.round(loan * Region.current.rate() / 12));
         if (loan < Region.current.amount(100)) loan = 0;
     }
 
     static int paymentFor(int loan) {
-        return loan == 0 ? 0 : (int) Math.ceil(loan * Region.current.loanPay);
+        return loan == 0 ? 0 : (int) Math.ceil(loan * Region.current.payShare());
     }
 
     int salary() {
@@ -478,7 +540,9 @@ final class Card {
     int cashCf, rent; // rent: the real mode, the rent a month before costs
     double mult;
     boolean reverse;
+    boolean favoured; // a business the state helps with a cheaper loan
     boolean newHome; // a new building, for which the state's 1% home loan is given
+    int fee; // tax, notary and agent on a purchase, always from the buyer's own cash
     Real.Offer offer; // the loan this card is bought with, see with()
 
     /** This card, bought with that loan: its first payment and what is left a month. */
@@ -493,8 +557,10 @@ final class Card {
         c.rent = rent;
         c.choice = choice;
         c.newHome = newHome;
+        c.favoured = favoured;
         c.offer = o;
-        c.down = cost - o.loan;
+        c.fee = fee;
+        c.down = cost - o.loan + fee;
         c.cf = cashCf - o.pay();
         return c;
     }

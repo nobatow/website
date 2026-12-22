@@ -25,11 +25,11 @@ final class Bot {
     /** The real mode: 1 with the best loan the bank gives (way, may be null), 2 for cash, 0 no. A loan only if it pays for itself, after its grace time too. */
     static int realChoice(Player p, Card way, Card c) {
         boolean beatsBank = Region.current.deposits.length == 0 || c.cashCf * 12.0 / c.cost > Region.current.deposits[0].rate;
-        if (c.cashCf > 0 && beatsBank && p.cash - c.cost > cushion(p)) return 2;
+        if (c.cashCf > 0 && beatsBank && p.cash - c.cost - c.fee > cushion(p)) return 2;
         if (way != null && way.cf > 0 && c.cashCf - way.offer.payAfter() > 0 && wantsAsset(p, way)) return 1;
         if (!beatsBank) return 0;
         if (c.cashCf > 0) {
-            int loan = Game.roundUp(c.cost - (p.cash - cushion(p)));
+            int loan = Game.roundUp(c.cost + c.fee - (p.cash - cushion(p)));
             if (p.cashflow() + c.cashCf - Player.paymentFor(loan) > 0 && loan <= c.cashCf * 36) return 2;
         }
         return 0;
@@ -65,8 +65,8 @@ final class Bot {
         while (p.loan > 0 && p.cash - Game.loanStep() > cushion(p) * 2 && g.repayLoan(p, Game.loanStep())) { }
         // Spare money goes to the best deposit; enough stays for the first payment on a small deal.
         if (Region.current.deposits.length > 0 && p.loan == 0) {
-            int spare = (p.cash - cushion(p) * 3 - 40000) / 1000 * 1000;
-            if (spare >= 10000) g.openDeposit(p, Region.current.deposits[0], spare);
+            int spare = (p.cash - cushion(p) * 3 - Region.current.amount(40000)) / Game.loanStep() * Game.loanStep();
+            if (spare >= Math.max(10 * Game.loanStep(), Region.current.deposits[0].min)) g.openDeposit(p, Region.current.deposits[0], spare);
         }
         if (g.debt(p, Game.CARD) > 0 && p.cash - g.debt(p, Game.CARD) > cushion(p) * 3) g.payOff(p, Game.CARD);
         if (g.debt(p, Game.CAR) > 0 && p.cash - g.debt(p, Game.CAR) > cushion(p) * 3) g.payOff(p, Game.CAR);
