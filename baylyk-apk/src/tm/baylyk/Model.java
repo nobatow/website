@@ -88,6 +88,19 @@ final class Region {
     final String name, flag, intro, cardName;
     final int loanStep; // bank loans are taken and paid back in round steps of this
     int loanMax; // the most a bank lends to one person, all loans together; 0: no limit
+    DepositKind[] deposits = {}; // what the banks pay for savings
+    boolean yearly; // the real mode: wages and prices rise once a year
+
+    Region deposits(DepositKind... kinds) {
+        deposits = kinds;
+        return this;
+    }
+
+    Region yearly() {
+        yearly = true;
+        return this;
+    }
+
     boolean ownDown; // a home loan only if the first payment is the buyer's own cash, never borrowed
 
     Region limit(int max) {
@@ -146,14 +159,19 @@ final class Region {
             // at 7%, other loans at most 7% a year. Rent: about 4000 TMT for 1 room, 6000 for 2; a flat costs from about 800 000 TMT.
             // The heroes pay off what is left of a home loan at 7% over 10 years; a car loan at 7% over 5 years; gadgets over 12 months.
             new Region("🇹🇲", "Туркменистан", "", " TMT", new Locale("ru"), 1, 0.07, 60, 1000, "Рассрочка за технику",
-                    "Туркменистан, 2026: зарплаты от 3 000 TMT, налог 10%, ипотека — до 70% цены на 10 лет под 7%, кредит банка — до 100 000 TMT на 5 лет под 7% годовых. Ипотеку дают, только если первый взнос (30%) — ваши наличные, не в долг. Квартиры стоят от 800 000 TMT, аренда 1-комнатной около 4 000 TMT, 2-комнатной около 6 000 TMT. В игре сделки — выгодные предложения ниже рынка: по рыночной цене квартира с ипотекой приносит убыток.",
+                    "Туркменистан, 2026: зарплаты от 3 000 TMT, налог 10%, вклады — до 10% в год, ипотека — до 70% цены на 10 лет под 7%, кредит банка — до 100 000 TMT на 5 лет под 7% годовых. Ипотеку дают, только если первый взнос (30%) — ваши наличные, не в долг. Квартиры стоят от 800 000 TMT, аренда 1-комнатной около 4 000 TMT, 2-комнатной около 6 000 TMT. В игре сделки — выгодные предложения ниже рынка: по рыночной цене квартира с ипотекой приносит убыток.",
                     //            name           salary tax  home  car  tech other child savings homeDebt carDebt techDebt
                     new Profession("Учитель",        3000, 300,  700,   0, 250, 1300, 300,  5000,  60000,     0, 3000),
                     new Profession("Медсестра",      3000, 300,  580,   0, 250, 1400, 300,  5000,  50000,     0, 3000),
                     new Profession("Водитель",       4000, 400,  700, 790, 250, 1400, 300,  6000,  60000, 40000, 3000),
                     new Profession("Врач",           4500, 450,  930, 600, 330, 1600, 350,  8000,  80000, 30000, 4000),
                     new Profession("Инженер",        6000, 600, 1390, 790, 330, 2000, 400, 12000, 120000, 40000, 4000),
-                    new Profession("Программист",    8000, 800, 2320, 990, 500, 2400, 450, 15000, 200000, 50000, 6000)).limit(100000).ownDown(),
+                    new Profession("Программист",    8000, 800, 2320, 990, 500, 2400, 450, 15000, 200000, 50000, 6000)).limit(100000).ownDown().yearly()
+                    // Rates from the banks' own pages and the press, 2025-2026. They change: a bank must confirm them.
+                    .deposits(new DepositKind("Сенагат, 12 месяцев", 0.10, 12, 2000),
+                            new DepositKind("Банк «Туркменистан», 12 месяцев", 0.09, 12, 200),
+                            new DepositKind("Банк «Туркменистан», 9 месяцев", 0.07, 9, 200),
+                            new DepositKind("Банк «Туркменистан», 6 месяцев", 0.05, 6, 200)),
             // Monthly euros, Germany as the example, late 2026. Gross wages from salary surveys; tax and social insurance about 35%.
             // Home: about 4.1% (10-year fixed). Car: about 6% for 5 years. Overdraft (Dispo) on the account.
             new Region("🇪🇺", "Европа (Германия)", "", " €", Locale.GERMANY, 0.9, 0.07, 36, 1000, "Овердрафт",
@@ -173,11 +191,95 @@ final class Region {
     }
 }
 
-/** Something a player owns that brings money each month. */
+/** A bank deposit on offer: the yearly rate, the term in months and the least sum. */
+final class DepositKind {
+    final String name;
+    final double rate;
+    final int term, min;
+
+    DepositKind(String name, double rate, int term, int min) {
+        this.name = name;
+        this.rate = rate;
+        this.term = term;
+        this.min = min;
+    }
+}
+
+/** Money in a deposit. Interest comes each month; the term starts anew when it ends. Taken out inside a term, the interest of that term is lost. */
+final class Deposit {
+    final DepositKind kind;
+    final int amount;
+    int months;
+
+    Deposit(DepositKind kind, int amount, int months) {
+        this.kind = kind;
+        this.amount = amount;
+        this.months = months;
+    }
+
+    int interest() {
+        return (int) (amount * kind.rate / 12);
+    }
+
+    int penalty() {
+        return interest() * (months % kind.term);
+    }
+
+    int monthsToFree() {
+        return months % kind.term == 0 ? 0 : kind.term - months % kind.term;
+    }
+}
+
+/**
+ * Something a player owns that brings money each month. In the real mode its loan is a real one: a rate, the months left,
+ * and maybe a grace time with interest only. Each payday pays it down, and when it is paid off the whole income stays.
+ */
 final class Asset {
     final String name, kind;
-    final int cost, down, mortgage;
+    final int cost, down;
+    int mortgage;
     int cf;
+    double rate; // 0: no such loan (bought for cash, or the normal mode, where cf stands still)
+    int net, monthsLeft, grace; // net: the income before the loan payment
+
+    /** The payment this month if this much is owed. */
+    int payAt(int owed) {
+        if (rate <= 0 || owed <= 0) return 0;
+        return grace > 0 ? (int) Math.ceil(owed * rate / 12) : even(owed, monthsLeft);
+    }
+
+    private int even(int owed, int months) {
+        double r = rate / 12;
+        return (int) Math.ceil(owed * r / (1 - Math.pow(1 + r, -Math.max(1, months))));
+    }
+
+    int pay() {
+        return payAt(mortgage);
+    }
+
+    /** The income once the grace time is over. */
+    int steady() {
+        return rate > 0 && grace > 0 && mortgage > 0 ? net - even(mortgage, Math.max(1, monthsLeft - grace)) : cf;
+    }
+
+    void refresh() {
+        if (rate > 0) cf = net - pay();
+    }
+
+    void earnMore(int more) {
+        net += more;
+        cf += more;
+    }
+
+    /** A month's payment was made: the part above the interest lowers the debt. */
+    void month() {
+        if (rate <= 0 || mortgage <= 0) return;
+        if (grace > 0) grace--;
+        else mortgage -= pay() - (int) Math.round(mortgage * rate / 12);
+        monthsLeft--;
+        if (mortgage < 0 || monthsLeft <= 0) mortgage = 0;
+        refresh();
+    }
 
     Asset(String name, String kind, int cost, int down, int mortgage, int cf) {
         this.name = name;
@@ -186,6 +288,7 @@ final class Asset {
         this.down = down;
         this.mortgage = mortgage;
         this.cf = cf;
+        this.net = cf;
     }
 
     Asset(Card c) {
@@ -200,6 +303,13 @@ final class Asset {
         down = forCash ? c.cost : c.down;
         mortgage = forCash ? 0 : c.cost - c.down;
         cf = forCash ? c.cashCf : c.cf;
+        net = forCash || c.offer != null ? c.cashCf : c.cf;
+        if (!forCash && c.offer != null) {
+            rate = c.offer.rate;
+            monthsLeft = c.offer.years * 12;
+            grace = c.offer.grace;
+            refresh();
+        }
     }
 }
 
@@ -211,6 +321,9 @@ final class Player {
     int cash, children, loan, pos, skip, charity;
     int raise, extra; // the real mode: a raise on the salary, and costs added by inflation
     int months; // paydays so far: each is a month of the player's life
+    int stop; // months for which the bank holds back the interest on deposits
+    boolean softUsed; // the state's 1% home loan is given once
+    final List<Deposit> deposits = new ArrayList<Deposit>();
     int target; // after a win the game may go on: the passive income to reach in the next stage
     final List<String> spent = new ArrayList<String>(); // the last costs that came by surprise, newest last
     // What is left of the home loan, the car loan and the card debt. Paying part of one lowers its monthly payment in proportion.
@@ -243,7 +356,35 @@ final class Player {
     int passive() {
         int sum = 0;
         for (Asset a : assets) sum += a.cf;
+        sum += interest();
         if (Real.on) for (Map.Entry<String, int[]> e : stocks.entrySet()) sum += Real.dividend(e.getKey(), e.getValue()[0]);
+        return sum;
+    }
+
+    /** Passive income as it will be when the grace time of all loans is over: freedom is counted from this. */
+    int steady() {
+        int sum = passive();
+        for (Asset a : assets) sum += a.steady() - a.cf;
+        return sum;
+    }
+
+    int interest() {
+        int sum = 0;
+        for (Deposit d : deposits) sum += d.interest();
+        return sum;
+    }
+
+    /** Income as a bank sees it, before any loan is paid. */
+    int gross() {
+        int sum = salary() + passive();
+        for (Asset a : assets) sum += a.pay();
+        return sum;
+    }
+
+    /** All loan payments of a month. */
+    int loanPayments() {
+        int sum = payment(0) + payment(1) + payment(2) + loanPayment();
+        for (Asset a : assets) sum += a.pay();
         return sum;
     }
 
@@ -298,12 +439,13 @@ final class Player {
         long w = cash - (long) loan - left[0] - left[1] - left[2];
         for (Asset a : assets) w += a.cost - a.mortgage;
         for (int[] h : stocks.values()) w += h[1];
+        for (Deposit d : deposits) w += d.amount;
         return w;
     }
 
     /** Free when the money that comes in by itself pays for all costs. */
     boolean free() {
-        return passive() > expenses();
+        return steady() > expenses();
     }
 
     int shares(String ticker) {
@@ -336,6 +478,26 @@ final class Card {
     int cashCf, rent; // rent: the real mode, the rent a month before costs
     double mult;
     boolean reverse;
+    boolean newHome; // a new building, for which the state's 1% home loan is given
+    Real.Offer offer; // the loan this card is bought with, see with()
+
+    /** This card, bought with that loan: its first payment and what is left a month. */
+    Card with(Real.Offer o) {
+        Card c = new Card();
+        c.type = type;
+        c.title = title;
+        c.text = text;
+        c.kind = kind;
+        c.cost = cost;
+        c.cashCf = cashCf;
+        c.rent = rent;
+        c.choice = choice;
+        c.newHome = newHome;
+        c.offer = o;
+        c.down = cost - o.loan;
+        c.cf = cashCf - o.pay();
+        return c;
+    }
 
     /** This card in the money of a region. Stock prices scale by whole steps so they stay small round numbers. */
     Card in(Region r) {

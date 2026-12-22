@@ -29,6 +29,62 @@ final class Real {
         }
     }
 
+    /** A loan for a home or a business: how much, the rate, the years, and the first months with interest only. */
+    static final class Offer {
+        final String name;
+        final int loan, years, grace;
+        final double rate;
+
+        Offer(String name, int loan, double rate, int years, int grace) {
+            this.name = name;
+            this.loan = loan;
+            this.rate = rate;
+            this.years = years;
+            this.grace = grace;
+        }
+
+        int pay() {
+            return grace > 0 ? (int) Math.ceil(loan * rate / 12) : payAfter();
+        }
+
+        /** The payment after the grace time. */
+        int payAfter() {
+            double r = rate / 12;
+            return (int) Math.ceil(loan * r / (1 - Math.pow(1 + r, -(years * 12 - grace))));
+        }
+
+        String terms() {
+            return String.valueOf(Math.round(rate * 1000) / 10.0).replace(".0", "").replace('.', ',') + "%, " + years + " лет";
+        }
+    }
+
+    // Turkmenistan: 500 lowest wages (1410 TMT) for a starting entrepreneur at 5% for 7 years, the first 2 with interest only
+    // (decree 2269 of 2021); a home loan of Rysgal, up to 1 000 000 TMT for 15 years at 6%; the state home loan for new
+    // buildings, 1% for 30 years, 5 of them with interest only, up to 90% of the price (as in Arkadag).
+    static final int STARTER_MAX = 705000, RYSGAL_MAX = 1000000;
+
+    static boolean turkmen() {
+        return Region.current.yearly;
+    }
+
+    /** The loans this player may ask for on this card. */
+    static List<Offer> offers(Player p, Card c) {
+        List<Offer> l = new ArrayList<Offer>();
+        Params r = params();
+        int usual = c.cost - c.down;
+        if (Cards.BIZ.equals(c.kind)) {
+            int owed = 0;
+            for (Asset a : p.assets) if (Cards.BIZ.equals(a.kind)) owed += a.mortgage;
+            if (turkmen() && owed + usual <= STARTER_MAX) l.add(new Offer("Кредит предпринимателя 5%", usual, 0.05, 7, 24));
+            else l.add(new Offer(turkmen() ? "Кредит на бизнес 7%" : "С кредитом", usual, r.bizRate, 10, 0));
+            return l;
+        }
+        if (turkmen() && c.newHome && !p.softUsed) l.add(new Offer("Льготная ипотека 1%", c.cost / 10 * 9, 0.01, 30, 60));
+        if (turkmen() && usual <= RYSGAL_MAX) l.add(new Offer("Ипотека 6%, Рысгал", usual, 0.06, 15, 0));
+        l.add(new Offer(turkmen() ? "Ипотека 7%" : "С кредитом", usual, r.mortRate, r.mortYears, 0));
+        return l;
+    }
+
     static final class Params {
         final double priceLevel, mortRate, downShare, upkeep, bizRate;
         final int mortYears;
@@ -75,7 +131,7 @@ final class Real {
                             new Estate("Дом на 4 семьи", Cards.BLOCK, 30000000, 160000, "Четыре квартиры, все сданы."),
                             new Estate("Доходный дом на 6 квартир", Cards.BLOCK, 45000000, 240000, "Все квартиры сданы.")}),
             new Params(0.6, 0.07, 10, 0.30, 0.10, 0.07,
-                    "ипотека до 70% цены на 10 лет под 7%, взнос 30%; коммуналка и ремонт — около 10% аренды; кредит на бизнес 7% на 10 лет",
+                    "вклад до 10% в год; ипотека 7% на 10 лет или 6% на 15 лет, взнос 30% своими деньгами; льготная 1% на 30 лет — один раз и только новостройка; предпринимателю 5% на 7 лет, до 705 000 TMT; коммуналка и ремонт — около 10% аренды",
                     new Estate[]{
                             new Estate("1-комнатная квартира", Cards.FLAT, 800000, 4000, "Квартира в Ашхабаде, рядом школа и рынок."),
                             new Estate("2-комнатная квартира", Cards.FLAT, 1100000, 6000, "Квартира в новом доме, арендаторы уже есть."),
@@ -159,6 +215,11 @@ final class Real {
         Params p = params();
         List<Card> list = new ArrayList<Card>();
         for (Estate e : p.small) list.add(estate(p, e));
+        if (turkmen()) {
+            Card c = estate(p, new Estate("1-комнатная в новостройке, Аркадаг", Cards.FLAT, 800000, 3500, "Новый дом. Для таких квартир есть льготная ипотека под 1%, но только один раз. Можно ли сдавать такое жильё, в жизни уточняйте в банке."));
+            c.newHome = true;
+            list.add(c);
+        }
         list.add(business(p, "Кофейный фургон", 60000, 1800, true, "Готовый фургон с кофемашиной у бизнес-центра."));
         list.add(business(p, "Торговые автоматы", 15000, 450, true, "Три автомата со снеками в офисах."));
         list.add(business(p, "Доля в ремонте телефонов", 25000, 700, true, "Знакомый мастер ищет партнёра."));
@@ -219,15 +280,16 @@ final class Real {
     }
 
     // Life events of the real mode, on the cell where the normal mode has the layoff.
-    static final int RAISE = 0, BONUS = 1, INFLATION = 2, VACANCY = 3, PROPERTY_TAX = 4, REFINANCE = 5, ILLNESS = 6, COURSES = 7, WEDDING = 8, TAX_BACK = 9;
+    static final int RAISE = 0, BONUS = 1, INFLATION = 2, VACANCY = 3, PROPERTY_TAX = 4, REFINANCE = 5, ILLNESS = 6, COURSES = 7, WEDDING = 8, TAX_BACK = 9, BANK_STOP = 10;
 
     static List<Card> life() {
         List<Card> l = new ArrayList<Card>();
-        l.add(Card.life(RAISE, "Повышение зарплаты", "Начальник оценил вашу работу: зарплата +7%. Налог тоже вырастет."));
+        if (!turkmen()) l.add(Card.life(RAISE, "Повышение зарплаты", "Начальник оценил вашу работу: зарплата +7%. Налог тоже вырастет."));
         l.add(Card.life(RAISE, "Новая должность", "Вас повысили: зарплата +7%."));
         l.add(Card.life(BONUS, "Премия", "Годовая премия: одна месячная зарплата."));
-        l.add(Card.life(INFLATION, "Инфляция", "Цены в магазинах выросли: еда, связь и транспорт дорожают на 5% навсегда."));
-        l.add(Card.life(INFLATION, "Подорожала коммуналка", "Свет, газ и вода дорожают: прочие расходы +5% навсегда."));
+        if (turkmen()) l.add(Card.life(BANK_STOP, "Банк задержал проценты", "Банк на 3 месяца прекратил платить проценты по вкладам. Так уже было в конце 2024 года."));
+        if (!turkmen()) l.add(Card.life(INFLATION, "Инфляция", "Цены в магазинах выросли: еда, связь и транспорт дорожают на 5% навсегда."));
+        if (!turkmen()) l.add(Card.life(INFLATION, "Подорожала коммуналка", "Свет, газ и вода дорожают: прочие расходы +5% навсегда."));
         l.add(Card.life(VACANCY, "Арендатор съехал", "Квартира месяц стоит пустая: нет аренды за месяц."));
         l.add(Card.life(PROPERTY_TAX, "Налог на имущество", "Пришёл налог на недвижимость: 0,3% её стоимости."));
         l.add(Card.life(REFINANCE, "Банк снизил ставку", "Рефинансирование: ставка по вашим кредитам на жильё и бизнес ниже на 1%. Платежи уменьшаются."));
@@ -248,6 +310,8 @@ final class Real {
     }
 
     static String intro() {
-        return "Реальный режим: настоящие цены и аренда, " + params().terms + ". Квартира с ипотекой часто приносит убыток, за наличные — аренду. Будет долго и трудно.";
+        return "Реальный режим: настоящие цены и аренда, " + params().terms + ". Кредит за дом или бизнес уменьшается каждый месяц, а когда он закрыт, весь доход ваш. "
+                + (turkmen() ? "Раз в год зарплата растёт на 10%, а цены и аренда — на 6%; вклад от роста цен не защищён. Ставки взяты с сайтов банков и из прессы, перед настоящим решением уточните их в банке. " : "")
+                + "Будет долго и трудно.";
     }
 }

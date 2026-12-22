@@ -1,0 +1,35 @@
+// For Android Studio: File > Open > this folder, then Run. The sources stay where build.sh also finds them.
+plugins {
+    id 'com.android.application' version '8.7.3'
+}
+
+android {
+    namespace 'tm.baylyk'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'tm.baylyk'
+        minSdk 23
+        targetSdk 34
+        versionCode 13
+        versionName '1.12'
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    sourceSets {
+        main {
+            manifest.srcFile 'AndroidManifest.xml'
+            java.srcDirs = ['src']
+            res.srcDirs = ['res']
+        }
+    }
+
+    // The app has one screen language and one fixed look; these checks do not fit it.
+    lint {
+        abortOnError false
+    }
+}

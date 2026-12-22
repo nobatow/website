@@ -24,8 +24,9 @@ final class Save {
             Profession j = p.job;
             if (jobIndex(j) < 0) line(b, "job", j.name, j.salary, j.tax, j.home, j.car, j.card, j.other, j.child, j.savings, j.homeDebt, j.carDebt, j.cardDebt);
             line(b, "player", p.name, p.bot ? 1 : 0, p.color, jobIndex(p.job), p.cash, p.children, p.loan, p.pos, p.skip, p.charity,
-                    p.left[0] == 0 ? 1 : 0, p.left[1] == 0 ? 1 : 0, p.left[2] == 0 ? 1 : 0, p.raise, p.extra, p.months, p.left[0], p.left[1], p.left[2], p.target);
-            for (Asset a : p.assets) line(b, "asset", a.name, a.kind, a.cost, a.down, a.mortgage, a.cf);
+                    p.left[0] == 0 ? 1 : 0, p.left[1] == 0 ? 1 : 0, p.left[2] == 0 ? 1 : 0, p.raise, p.extra, p.months, p.left[0], p.left[1], p.left[2], p.target, p.stop, p.softUsed ? 1 : 0);
+            for (Asset a : p.assets) line(b, "asset", a.name, a.kind, a.cost, a.down, a.mortgage, a.cf, a.net, a.rate, a.monthsLeft, a.grace);
+            for (Deposit d : p.deposits) line(b, "deposit", kindIndex(d.kind), d.amount, d.months);
             for (String sp : p.spent) line(b, "spent", sp);
             for (Map.Entry<String, int[]> e : p.stocks.entrySet()) if (e.getValue()[0] > 0) line(b, "stock", e.getKey(), e.getValue()[0], e.getValue()[1]);
         }
@@ -76,9 +77,22 @@ final class Save {
                     if (f.length > 16) p.months = Integer.parseInt(f[16]);
                     if (f.length > 19) for (int k = 0; k < 3; k++) p.left[k] = Integer.parseInt(f[17 + k]);
                     if (f.length > 20) p.target = Integer.parseInt(f[20]);
+                    if (f.length > 22) {
+                        p.stop = Integer.parseInt(f[21]);
+                        p.softUsed = f[22].equals("1");
+                    }
                     g.players.add(p);
                 } else if (f[0].equals("asset")) {
-                    p.assets.add(new Asset(f[1], f[2], Integer.parseInt(f[3]), Integer.parseInt(f[4]), Integer.parseInt(f[5]), Integer.parseInt(f[6])));
+                    Asset a = new Asset(f[1], f[2], Integer.parseInt(f[3]), Integer.parseInt(f[4]), Integer.parseInt(f[5]), Integer.parseInt(f[6]));
+                    if (f.length > 10) {
+                        a.net = Integer.parseInt(f[7]);
+                        a.rate = Double.parseDouble(f[8]);
+                        a.monthsLeft = Integer.parseInt(f[9]);
+                        a.grace = Integer.parseInt(f[10]);
+                    }
+                    p.assets.add(a);
+                } else if (f[0].equals("deposit")) {
+                    p.deposits.add(new Deposit(Region.current.deposits[Integer.parseInt(f[1])], Integer.parseInt(f[2]), Integer.parseInt(f[3])));
                 } else if (f[0].equals("spent")) {
                     p.spent.add(f[1]);
                 } else if (f[0].equals("stock")) {
@@ -106,6 +120,11 @@ final class Save {
             b.append(String.valueOf(fields[i]).replace('\t', ' ').replace('\n', ' '));
         }
         b.append('\n');
+    }
+
+    private static int kindIndex(DepositKind k) {
+        for (int i = 0; i < Region.current.deposits.length; i++) if (Region.current.deposits[i] == k) return i;
+        return 0;
     }
 
     private static int indexOf(Region r) {
