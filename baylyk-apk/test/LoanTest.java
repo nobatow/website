@@ -44,6 +44,42 @@ public class LoanTest {
         p.cash = 300000;
         near("nor with savings, the payment is over 80% of 3000", Game.incomeCovers(p, flat.with(Real.offers(p, flat).get(0))) ? 1 : 0, 0, 0);
         near("but the 1% loan passes", Game.incomeCovers(p, soft.with(one)) ? 1 : 0, 1, 0);
+        // The debts a person starts with, and the bank loan, end with their terms.
+        for (Region r : Region.ALL) {
+            Region.current = r;
+            for (Profession j : r.jobs) {
+                Player q = new Player("Вы", false, 0, j);
+                for (int i = 0; i < 3; i++) {
+                    if (q.left[i] == 0) continue;
+                    int table = i == 0 ? j.home : i == 1 ? j.car : j.card, months = 0;
+                    if (Math.abs(q.payment(i) - table) > table * 0.08 + 1) throw new IllegalStateException(r.name + " " + j.name + " debt " + i + ": pays " + q.payment(i) + ", the table says " + table);
+                    while (q.left[i] > 0) { q.month(i); months++; }
+                    if (Math.abs(months - r.debtMonths[i]) > 1) throw new IllegalStateException("debt " + i + " took " + months);
+                }
+                for (boolean real : new boolean[]{true, false}) {
+                    Real.on = real;
+                    q.borrow(r.loanStep * 50);
+                    int months = 0;
+                    while (q.loan > 0) { q.amortize(q.loanPayment()); months++; }
+                    if (Math.abs(months - r.loanTerm()) > 1) throw new IllegalStateException("the bank loan took " + months);
+                }
+                Real.on = true;
+            }
+            System.out.println("ok " + r.name + ": every debt is paid off in its term");
+        }
+        Real.on = false;
+        Region.current = Region.ALL[2];
+        for (Card c : Cards.small()) {
+            Card x = c.in(Region.current);
+            if (x.type != Card.ASSET || x.cost == x.down) continue;
+            Asset a = new Asset(x);
+            near(x.title + " starts with its income", a.cf, x.cf, 0);
+            int months = 0;
+            while (a.mortgage > 0) { a.month(); months++; }
+            near(x.title + ", months", months, 120, 1);
+            near(x.title + ", all of the income at the end", a.cf, a.net, 0);
+        }
+        Real.on = true;
         // The other countries, against numbers worked out by hand.
         Region.current = Region.ALL[1];
         p = new Player("Вы", false, 0, Region.current.jobs[0]);

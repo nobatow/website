@@ -24,7 +24,7 @@ final class Save {
             Profession j = p.job;
             if (jobIndex(j) < 0) line(b, "job", j.name, j.salary, j.tax, j.home, j.car, j.card, j.other, j.child, j.savings, j.homeDebt, j.carDebt, j.cardDebt);
             line(b, "player", p.name, p.bot ? 1 : 0, p.color, jobIndex(p.job), p.cash, p.children, p.loan, p.pos, p.skip, p.charity,
-                    p.left[0] == 0 ? 1 : 0, p.left[1] == 0 ? 1 : 0, p.left[2] == 0 ? 1 : 0, p.raise, p.extra, p.months, p.left[0], p.left[1], p.left[2], p.target, p.stop, p.softUsed ? 1 : 0);
+                    p.left[0] == 0 ? 1 : 0, p.left[1] == 0 ? 1 : 0, p.left[2] == 0 ? 1 : 0, p.raise, p.extra, p.months, p.left[0], p.left[1], p.left[2], p.target, p.stop, p.softUsed ? 1 : 0, p.term[0], p.term[1], p.term[2], p.loanLeft);
             for (Asset a : p.assets) line(b, "asset", a.name, a.kind, a.cost, a.down, a.mortgage, a.cf, a.net, a.rate, a.monthsLeft, a.grace);
             for (Deposit d : p.deposits) line(b, "deposit", kindIndex(d.kind), d.amount, d.months);
             for (String sp : p.spent) line(b, "spent", sp);
@@ -81,6 +81,11 @@ final class Save {
                         p.stop = Integer.parseInt(f[21]);
                         p.softUsed = f[22].equals("1");
                     }
+                    p.loanLeft = Region.current.loanTerm(); // saves from before debts had terms start them anew
+                    if (f.length > 26) {
+                        for (int k = 0; k < 3; k++) p.term[k] = Integer.parseInt(f[23 + k]);
+                        p.loanLeft = Integer.parseInt(f[26]);
+                    }
                     g.players.add(p);
                 } else if (f[0].equals("asset")) {
                     Asset a = new Asset(f[1], f[2], Integer.parseInt(f[3]), Integer.parseInt(f[4]), Integer.parseInt(f[5]), Integer.parseInt(f[6]));
@@ -90,6 +95,7 @@ final class Save {
                         a.monthsLeft = Integer.parseInt(f[9]);
                         a.grace = Integer.parseInt(f[10]);
                     }
+                    if (a.mortgage > 0 && a.rate <= 0) a.plainLoan();
                     p.assets.add(a);
                 } else if (f[0].equals("deposit")) {
                     p.deposits.add(new Deposit(Region.current.deposits[Integer.parseInt(f[1])], Integer.parseInt(f[2]), Integer.parseInt(f[3])));

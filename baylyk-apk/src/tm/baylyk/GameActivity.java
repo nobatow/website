@@ -744,7 +744,7 @@ public class GameActivity extends Activity implements Game.Listener {
             r.setPadding(0, ui.dp(8), 0, ui.dp(8));
             LinearLayout t = ui.column();
             t.addView(ui.text(names[i], 15, INK, true));
-            t.addView(ui.text(money(debt) + " · платёж " + money(monthly[i]) + "/мес", 13, SOFT, false));
+            t.addView(ui.text(money(debt) + " · платёж " + money(monthly[i]) + "/мес · ещё " + Model.period(p.term[i]), 13, SOFT, false));
             r.addView(t, ui.weight(1, ViewGroup.LayoutParams.WRAP_CONTENT));
             boolean can = myTurn && p.cash >= debt;
             Button b = ui.button(p.cash >= debt ? "Погасить" : "Мало денег", can ? PRIMARY : SECONDARY);
@@ -767,6 +767,7 @@ public class GameActivity extends Activity implements Game.Listener {
         bank.addView(ui.line("Ставка", Real.percent(Region.current.rate()) + " годовых", INK, false));
         bank.addView(ui.line("Ваш долг", money(p.loan), p.loan > 0 ? RED : INK, false));
         bank.addView(ui.line("Платёж в месяц", money(p.loanPayment()), INK, false));
+        if (p.loan > 0) bank.addView(ui.line("Будет выплачен через", Model.period(p.loanLeft), INK, false));
         if (Region.current.max() > 0) bank.addView(ui.line("Лимит банка", money(Region.current.max()) + " (можно ещё " + money(Game.canLend(p)) + ")", INK, false));
         bank.addView(ui.text("Сумма (кратно " + money(Game.loanStep()) + "):", 13, SOFT, false), ui.fill(8));
         final EditText amount = ui.number(Game.loanStep());
@@ -950,7 +951,7 @@ public class GameActivity extends Activity implements Game.Listener {
             }
         };
         if (p.loan > 0) {
-            box.addView(ui.text("🏦 Кредит банка: " + money(p.loan) + "\nплатёж " + money(p.loanPayment()) + " в месяц, " + Real.percent(Region.current.rate()) + " годовых", 15, INK, true), ui.fill(16));
+            box.addView(ui.text("🏦 Кредит банка: " + money(p.loan) + "\nплатёж " + money(p.loanPayment()) + " в месяц, " + Real.percent(Region.current.rate()) + " годовых, ещё " + Model.period(p.loanLeft), 15, INK, true), ui.fill(16));
             final int part = Math.min(p.loan, p.cash);
             if (p.cash >= p.loan) {
                 addButton(box, "Погасить весь кредит", PRIMARY, 8, new Runnable() {
@@ -984,11 +985,10 @@ public class GameActivity extends Activity implements Game.Listener {
             final int which = i;
             int debt = game.debt(p, i);
             if (debt == 0) continue;
-            box.addView(ui.text(names[i] + ": осталось " + money(debt) + "\nплатёж " + money(monthly[i]) + " в месяц", 15, INK, true), ui.fill(16));
-            final int full = debt, monthlyNow = monthly[i];
+            box.addView(ui.text(names[i] + ": осталось " + money(debt) + "\n" + (Region.current.debtRates[i] > 0 ? percent(Region.current.debtRates[i]) + ", " : "") + "ещё " + Model.period(p.term[i]) + ", платёж " + money(monthly[i]) + " в месяц", 15, INK, true), ui.fill(16));
             partPay(box, p, debt, new PayFor() {
                 public int pay(int owed) {
-                    return (int) Math.ceil((double) monthlyNow * owed / full);
+                    return p.paymentOn(which, owed);
                 }
             }, new Paid() {
                 public void paid(int put) {

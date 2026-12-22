@@ -19,6 +19,19 @@ final class Model {
         return (v < 0 ? "−" : "") + r.prefix + NumberFormat.getIntegerInstance(r.locale).format(Math.abs(v)) + r.suffix;
     }
 
+    /** Even monthly payments that pay this off in so many months. */
+    static int even(int owed, double rate, int months) {
+        if (owed <= 0) return 0;
+        months = Math.max(1, months);
+        double r = rate / 12;
+        return (int) Math.ceil(r == 0 ? (double) owed / months : owed * r / (1 - Math.pow(1 + r, -months)));
+    }
+
+    /** What is owed after a payment, with this many months still to go. */
+    static int owedAfter(int owed, double rate, int paid, int monthsLeft) {
+        return monthsLeft <= 0 ? 0 : Math.max(0, owed - Math.max(0, paid - (int) Math.round(owed * rate / 12)));
+    }
+
     /** Months as years and months, in Russian: "2 года 3 мес." */
     static String period(int months) {
         int y = months / 12, m = months % 12;
@@ -89,6 +102,22 @@ final class Region {
     final int loanStep; // bank loans are taken and paid back in round steps of this
     int loanMax; // the most a bank lends to one person, all loans together; 0: no limit
     DepositKind[] deposits = {}; // what the banks pay for savings
+    // The debts a job starts with: the home loan, the car loan, the card. Each has a rate and a term, and is paid off when the term ends.
+    double[] debtRates = {0.07, 0.07, 0.07};
+    int[] debtMonths = {120, 60, 12};
+    int loanMonths;
+
+    Region debts(double home, int homeYears, double car, int carYears, double card, int cardMonths) {
+        debtRates = new double[]{home, car, card};
+        debtMonths = new int[]{homeYears * 12, carYears * 12, cardMonths};
+        return this;
+    }
+
+    /** The months in which a plain bank loan is paid off. */
+    int loanTerm() {
+        return Real.on && realRate > 0 ? realMonths : loanMonths;
+    }
+
     boolean yearly; // the real mode: wages, prices and rents rise once a year, by these shares
     double wages, prices, rents;
     double taxOnInterest; // tax on deposit interest above a yearly sum; below 0: at the player's own rate
@@ -168,6 +197,7 @@ final class Region {
         this.locale = locale;
         this.scale = scale;
         this.loanRate = loanRate;
+        this.loanMonths = loanMonths;
         double r = loanRate / 12;
         this.loanPay = r / (1 - Math.pow(1 + r, -loanMonths));
         this.cardName = cardName;
@@ -178,7 +208,7 @@ final class Region {
     static final Region[] ALL = {
             // Monthly US dollars, late 2026. Salaries: BLS medians, May 2025. Tax: federal, state and payroll together.
             // Home: a 30-year mortgage at 7.15% (Freddie Mac, Dec 2026). Car: 60 months at 7.5%. Credit card: 22% APR, about 3% a month as the minimum.
-            new Region("🇺🇸", "США", "$", "", Locale.US, 1, 0.12, 24, 1000, "Кредитная карта",
+            new Region("🇺🇸", "США", "$", "", Locale.US, 1, 0.12, 60, 1000, "Кредитная карта",
                     "США, конец 2026: зарплаты по данным BLS (май 2025), ипотека 7,15% (Freddie Mac), автокредит 7,5%, кредитная карта 22%, кредит банка 12% годовых.",
                     //            name            salary  tax  home  car  card other child savings homeDebt carDebt cardDebt
                     new Profession("Учитель",        5330, 1170, 1620, 500, 180, 1400, 350,  4000, 240000, 25000,  6000),
@@ -189,10 +219,10 @@ final class Region {
                     new Profession("Врач",          20350, 6510, 5400, 1200, 450, 3500, 650, 20000, 800000, 60000, 15000))
                     // Dec 2026: top 1-year CD about 5%, savings accounts about 4%; interest is taxed as wages. Pay +3.0% (BLS, Nov), prices +3.7% (Sep).
                     .deposits(new DepositKind("Лучший CD, 12 месяцев", 0.05, 12, 1000), new DepositKind("Сберегательный счёт, без срока", 0.04, 1, 100))
-                    .interestTax(-1, 0).yearly(0.03, 0.037, 0.03).homeRule(0.5, 0.75).plainLoan(0.119, 60, 100000),
+                    .debts(0.0715, 30, 0.075, 5, 0.22, 52).interestTax(-1, 0).yearly(0.03, 0.037, 0.03).homeRule(0.5, 0.75).plainLoan(0.119, 60, 100000),
             // Monthly roubles, late 2026. Wages: Rosstat and job sites. Income tax (НДФЛ) 13%.
             // Home: a family mortgage at 6% for 30 years. Car: about 10% for 5 years. Card: about 5% of the debt a month.
-            new Region("🇷🇺", "Россия", "", " ₽", new Locale("ru"), 15, 0.22, 24, 10000, "Кредитная карта",
+            new Region("🇷🇺", "Россия", "", " ₽", new Locale("ru"), 15, 0.22, 60, 10000, "Кредитная карта",
                     "Россия, конец 2026: ключевая ставка ЦБ 14%, рыночная ипотека около 18%, у героев семейная ипотека 6%, автокредит около 10%, НДФЛ 13%. Кредит банка в игре 22% годовых (оценка).",
                     new Profession("Учитель",        63100,  8200, 21000, 10600, 3000, 14000,  7000,  40000, 3500000,  500000,  60000),
                     new Profession("Медсестра",      55000,  7150, 18000,     0, 2500, 22000,  7000,  30000, 3000000,       0,  50000),
@@ -204,7 +234,7 @@ final class Region {
                     // Cash loans cost 29.5% all in (Finuslugi). Forecast for 2027: pay +7.6%, prices +4.6%.
                     .deposits(new DepositKind("Лучшее предложение, 12 месяцев", 0.142, 12, 50000), new DepositKind("10 крупнейших банков, 6 месяцев", 0.13, 6, 10000),
                             new DepositKind("10 крупнейших банков, 12 месяцев", 0.1285, 12, 10000))
-                    .interestTax(0.13, 160000).yearly(0.076, 0.046, 0.046).homeRule(0.8, 0.75).plainLoan(0.295, 60, 5000000),
+                    .debts(0.06, 30, 0.0993, 5, 0.295, 28).interestTax(0.13, 160000).yearly(0.076, 0.046, 0.046).homeRule(0.8, 0.75).plainLoan(0.295, 60, 5000000),
             // Monthly manats, 2026. Wages start at about 3000 TMT; income tax 10%. Banks: a home loan is up to 70% of the price for 10 years
             // at 7%, other loans at most 7% a year. Rent: about 4000 TMT for 1 room, 6000 for 2; a flat costs from about 800 000 TMT.
             // The heroes pay off what is left of a home loan at 7% over 10 years; a car loan at 7% over 5 years; gadgets over 12 months.
@@ -216,7 +246,7 @@ final class Region {
                     new Profession("Водитель",       4000, 400,  700, 790, 250, 1400, 300,  6000,  60000, 40000, 3000),
                     new Profession("Врач",           4500, 450,  930, 600, 330, 1600, 350,  8000,  80000, 30000, 4000),
                     new Profession("Инженер",        6000, 600, 1390, 790, 330, 2000, 400, 12000, 120000, 40000, 4000),
-                    new Profession("Программист",    8000, 800, 2320, 990, 500, 2400, 450, 15000, 200000, 50000, 6000)).limit(100000).ownDown().yearly(0.10, 0.06, 0.06).homeRule(0.8, 0)
+                    new Profession("Программист",    8000, 800, 2320, 990, 500, 2400, 450, 15000, 200000, 50000, 6000)).limit(100000).ownDown().yearly(0.10, 0.06, 0.06).homeRule(0.8, 0).debts(0.07, 10, 0.07, 5, 0, 12)
                     // Rates from the banks' own pages and the press, 2025-2026. They change: a bank must confirm them.
                     .deposits(new DepositKind("Сенагат, 12 месяцев", 0.10, 12, 2000),
                             new DepositKind("Банк «Туркменистан», 12 месяцев", 0.09, 12, 200),
@@ -235,7 +265,7 @@ final class Region {
                     // Dec 2026: 12-month deposits up to 3.9%, 3.5% with German insurance; tax 26.375% above 1000 a year. Consumer loans 7.7% (Bundesbank).
                     // Pay +4.3% (Q3), prices +2.6% (Nov), rents +2.2%.
                     .deposits(new DepositKind("Festgeld, банк ЕС, 12 месяцев", 0.039, 12, 1000), new DepositKind("Festgeld, немецкий банк, 12 месяцев", 0.035, 12, 1000))
-                    .interestTax(0.26375, 1000).yearly(0.043, 0.026, 0.022).homeRule(0, 0.75).plainLoan(0.077, 60, 75000),
+                    .debts(0.041, 30, 0.06, 5, 0.12, 41).interestTax(0.26375, 1000).yearly(0.043, 0.026, 0.022).homeRule(0, 0.75).plainLoan(0.077, 60, 75000),
     };
 
     static Region current = ALL[0];
@@ -316,6 +346,16 @@ final class Asset {
         return rate > 0 && grace > 0 && mortgage > 0 ? net - even(mortgage, Math.max(1, monthsLeft - grace)) : cf;
     }
 
+    /** The normal mode, and saves from before loans had terms: the loan of this country for a home or a business, with the income as it stands. */
+    void plainLoan() {
+        Real.Params p = Real.params();
+        boolean biz = Cards.BIZ.equals(kind) || Cards.HOTEL.equals(kind);
+        rate = biz ? p.bizRate : p.mortRate;
+        monthsLeft = biz ? 120 : p.mortYears * 12;
+        grace = 0;
+        net = cf + pay();
+    }
+
     void refresh() {
         if (rate > 0) cf = net - pay();
     }
@@ -363,6 +403,8 @@ final class Asset {
             monthsLeft = c.offer.years * 12;
             grace = c.offer.grace;
             refresh();
+        } else if (!forCash && c.cost > c.down) {
+            plainLoan();
         }
     }
 }
@@ -380,8 +422,10 @@ final class Player {
     final List<Deposit> deposits = new ArrayList<Deposit>();
     int target; // after a win the game may go on: the passive income to reach in the next stage
     final List<String> spent = new ArrayList<String>(); // the last costs that came by surprise, newest last
-    // What is left of the home loan, the car loan and the card debt. Paying part of one lowers its monthly payment in proportion.
-    final int[] left = new int[3];
+    // What is left of the home loan, the car loan and the card debt, and the months until each is paid off.
+    // Paying part of one early lowers its monthly payment; the term stays.
+    final int[] left = new int[3], term = new int[3];
+    int loanLeft; // the months until the bank loan is paid off
     final List<Asset> assets = new ArrayList<Asset>();
     final Map<String, int[]> stocks = new HashMap<String, int[]>(); // ticker: {shares, total paid}
 
@@ -394,17 +438,33 @@ final class Player {
         left[0] = job.homeDebt;
         left[1] = job.carDebt;
         left[2] = job.cardDebt;
+        for (int i = 0; i < 3; i++) term[i] = Region.current.debtMonths[i];
     }
 
     int fullDebt(int i) {
         return i == 0 ? job.homeDebt : i == 1 ? job.carDebt : job.cardDebt;
     }
 
-    /** This month's payment on debt i: the job's payment, lowered as the debt is paid down early. */
+    /** This month's payment on debt i: even payments that end with the term. */
     int payment(int i) {
-        int full = fullDebt(i), monthly = i == 0 ? job.home : i == 1 ? job.car : job.card;
-        if (full == 0 || left[i] == 0) return 0;
-        return (int) Math.ceil((double) monthly * left[i] / full);
+        return paymentOn(i, left[i]);
+    }
+
+    int paymentOn(int i, int owed) {
+        return Model.even(owed, Region.current.debtRates[i], term[i]);
+    }
+
+    /** A month is paid on debt i. */
+    void month(int i) {
+        if (left[i] <= 0) return;
+        left[i] = Model.owedAfter(left[i], Region.current.debtRates[i], payment(i), --term[i]);
+    }
+
+    /** Adds to the bank loan; the terms of the old and the new part are joined by their size. */
+    void borrow(int sum) {
+        int full = Region.current.loanTerm();
+        loanLeft = loan == 0 ? full : (int) Math.ceil(((double) loan * loanLeft + (double) sum * full) / ((double) loan + sum));
+        loan += sum;
     }
 
     int passive() {
@@ -457,16 +517,16 @@ final class Player {
     }
 
     int loanPayment() {
-        return paymentFor(loan);
+        return Model.even(loan, Region.current.rate(), loanLeft);
     }
 
-    /** After a payday: the part of the payment above the interest lowers the debt. */
+    /** After a payday: the part of the payment above the interest lowers the debt, and at the end of the term nothing is left. */
     void amortize(int paid) {
         if (loan == 0) return;
-        loan -= Math.max(0, paid - (int) Math.round(loan * Region.current.rate() / 12));
-        if (loan < Region.current.amount(100)) loan = 0;
+        loan = Model.owedAfter(loan, Region.current.rate(), paid, --loanLeft);
     }
 
+    /** The payment on a new bank loan of this size. */
     static int paymentFor(int loan) {
         return loan == 0 ? 0 : (int) Math.ceil(loan * Region.current.payShare());
     }
