@@ -19,6 +19,15 @@ final class Model {
         return (v < 0 ? "−" : "") + r.prefix + NumberFormat.getIntegerInstance(r.locale).format(Math.abs(v)) + r.suffix;
     }
 
+    /** A price that may have a fraction, such as the average paid for a share. */
+    static String price(double v) {
+        if (v >= 100 || Math.abs(v - Math.round(v)) < 0.005) return money(Math.round(v));
+        Region r = Region.current;
+        NumberFormat f = NumberFormat.getNumberInstance(r.locale);
+        f.setMaximumFractionDigits(2);
+        return r.prefix + f.format(v) + r.suffix;
+    }
+
     /** Even monthly payments that pay this off in so many months. */
     static int even(int owed, double rate, int months) {
         if (owed <= 0) return 0;

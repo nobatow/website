@@ -569,6 +569,29 @@ public class GameActivity extends Activity implements Game.Listener {
         }
         final EditText number = ui.number(a.value);
         if (a.number) box.addView(number, ui.fill(12));
+        if (a.say != null) {
+            final TextView say = ui.text("", 14, SOFT, false);
+            box.addView(say, ui.fill(6));
+            android.text.TextWatcher w = new android.text.TextWatcher() {
+                public void beforeTextChanged(CharSequence s, int a, int b, int c) {
+                }
+
+                public void onTextChanged(CharSequence s, int a, int b, int c) {
+                }
+
+                public void afterTextChanged(android.text.Editable e) {
+                    int n;
+                    try {
+                        n = Integer.parseInt(number.getText().toString().trim());
+                    } catch (NumberFormatException x) {
+                        n = 0;
+                    }
+                    say.setText(L.t(a.say.say(n)));
+                }
+            };
+            number.addTextChangedListener(w);
+            w.afterTextChanged(null);
+        }
         final Dialog d = ui.sheet(box, false);
         for (int i = 0; i < a.options.length; i++) {
             final int option = i;
@@ -724,7 +747,7 @@ public class GameActivity extends Activity implements Game.Listener {
         for (String t : p.stocks.keySet()) {
             if (p.shares(t) == 0) continue;
             own.addView(ui.line("Акции «" + t + "»", p.shares(t) + " шт.", INK, false));
-            own.addView(ui.text("Куплены за " + money(p.stocks.get(t)[1]) + (Real.dividend(t, p.shares(t)) > 0 && Real.on ? " · дивиденды " + money(Real.dividend(t, p.shares(t))) + "/мес" : " · дохода не дают, зарабатывают при продаже"), 12, MUTED, false));
+            own.addView(ui.text("Куплены за " + money(p.stocks.get(t)[1]) + " (" + Model.price((double) p.stocks.get(t)[1] / p.shares(t)) + " за акцию)" + (Real.dividend(t, p.shares(t)) > 0 && Real.on ? " · дивиденды " + money(Real.dividend(t, p.shares(t))) + "/мес" : " · дохода не дают, зарабатывают при продаже"), 12, MUTED, false));
         }
 
         // Savings in the bank

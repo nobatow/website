@@ -45,8 +45,13 @@ public final class Game {
         }
         public String[] options;
         public boolean number;
+        public Say say; // what the typed number would mean, shown while typing
         public int max, value;
         public Answer answer;
+    }
+
+    interface Say {
+        String say(int number);
     }
 
     interface Step<T> {
@@ -533,7 +538,8 @@ public final class Game {
                             next.run();
                             return;
                         }
-                        Ask a = ask(c.title, "Другой игрок вытянул карту: акции по " + money(c.price) + ".\nУ вас " + o.shares(c.ticker) + " шт. Продать все за " + money(o.stockValue(c.ticker, c.price)) + "?", "Продать", "Оставить");
+                        Ask a = ask(c.title, "Другой игрок вытянул карту этой компании, и вы тоже можете продать.\n" + c.text, "Продать все", "Оставить");
+                        stake(a, o, c);
                         a.answer = new Answer() {
                             public void done(int option, int number) {
                                 if (option == 0) sellStock(o, c, o.shares(c.ticker));
@@ -557,10 +563,23 @@ public final class Game {
             return;
         }
         final int held = p.shares(c.ticker), canBuy = p.cash / c.price;
-        String msg = c.text + "\n\nЦена: " + money(c.price) + " за акцию.\nУ вас " + held + " шт. Денег хватит на " + canBuy + " шт."
+        String msg = c.text + "\n\nЦена: " + money(c.price) + " за акцию.\nДенег хватит на " + canBuy + " шт."
                 + (Real.on ? (Real.dividend(c.ticker, 1000) > 0 ? "\nДивиденды: " + money(Real.dividend(c.ticker, 1000)) + " в месяц на 1000 акций." : "\nДивидендов нет: зарабатывают, продав дороже.")
-                : "\nАкции не дают дохода каждый месяц: на них зарабатывают, продав дороже.") + "\n\nСколько штук?";
+                : "\nАкции не дают дохода каждый месяц: на них зарабатывают, продав дороже.");
         Ask a = held > 0 ? ask(c.title, msg, "Купить", "Продать", "Пропустить") : ask(c.title, msg, "Купить", "Пропустить");
+        if (held > 0) stake(a, p, c);
+        a.row("t", "Продать можно, когда карта этой компании выпадет снова, у любого игрока. На клетке «Рынок» акции не продают.", "");
+        a.row("h", "Сколько штук?", "");
+        a.say = new Say() {
+            public String say(int n) {
+                if (n <= 0) return "Впишите, сколько акций.";
+                String buy = n > canBuy ? "Купить: денег хватит только на " + canBuy + " шт." : "Купить " + n + " шт.: заплатите " + money((long) n * c.price) + ".";
+                if (held == 0) return buy;
+                int k = Math.min(n, held);
+                long got = (long) k * c.price, gain = got - paidFor(p, c.ticker, k);
+                return buy + "\nПродать " + k + " шт.: получите " + money(got) + ", " + (gain >= 0 ? "прибыль " : "убыток ") + money(Math.abs(gain)) + ".";
+            }
+        };
         a.number = true;
         a.max = Math.max(canBuy, held);
         a.value = held > 0 ? held : Math.min(canBuy, 100);
@@ -572,6 +591,24 @@ public final class Game {
             }
         };
         ui.ask(a);
+    }
+
+    /** What the owner paid for n of the shares, at the average price. */
+    static long paidFor(Player p, String ticker, int n) {
+        int[] h = p.stocks.get(ticker);
+        return h == null || h[0] == 0 ? 0 : (long) h[1] * n / h[0];
+    }
+
+    /** The shares the player has: what they cost then, what they cost now, and the gain. */
+    private static void stake(Ask a, Player p, Card c) {
+        int n = p.shares(c.ticker);
+        long paid = paidFor(p, c.ticker, n), now = (long) n * c.price, gain = now - paid;
+        a.row("h", "Ваши акции: " + n + " шт.", "");
+        a.row("r", "Вы покупали за акцию, в среднем", Model.price((double) paid / n));
+        a.row("r", "Цена сейчас за акцию", money(c.price));
+        a.row("r", "Вы заплатили за все", money(paid));
+        a.row("r", "Сейчас за все дают", money(now));
+        a.row("=", gain >= 0 ? "Прибыль, если продать все" : "Убыток, если продать все", signed(gain) + (paid > 0 ? " (" + (gain >= 0 ? "+" : "−") + Math.round(Math.abs(gain) * 100.0 / paid) + "%)" : ""));
     }
 
     static final int MAX_SHARES = 1000000;
@@ -606,28 +643,52 @@ public final class Game {
         final Card c = market.draw();
         if (c.type == Card.BONUS) {
             ui.log("Рынок: " + c.title + ". " + c.text);
-            for (Player o : players) for (Asset a : o.assets) if (a.kind.equals(c.kind)) a.earnMore(c.amount);
-            done();
+            Ask n = news(c, c.text);
+            boolean mine = false;
+            for (Player o : players) {
+                for (Asset a : o.assets) {
+                    if (!a.kind.equals(c.kind)) continue;
+                    int was = a.cf;
+                    a.earnMore(c.amount);
+                    if (o.bot) continue;
+                    if (!mine) n.row("h", "Ваш доход вырос", "");
+                    mine = true;
+                    n.row("+", a.name, signed(was) + " → " + signed(a.cf));
+                }
+            }
+            if (!mine) nothing(n, c);
+            show(n, !p.bot || mine);
             return;
         }
         if (c.type == Card.DAMAGE) {
             ui.log("Рынок: " + c.title + ". " + c.text + " " + money(c.amount) + ".");
+            Ask n = news(c, c.text + " " + money(c.amount) + ".");
+            boolean mine = false;
             for (Player o : players) {
                 for (Asset a : o.assets) {
                     if (a.kind.equals(c.kind)) {
-                        spend(o, c.amount, "🏚 " + c.title);
+                        String where = spend(o, c.amount, "🏚 " + c.title);
+                        if (!o.bot) {
+                            mine = true;
+                            n.row("-", "Вы заплатили", signed(-c.amount));
+                            n.row("t", where.trim(), "");
+                        }
                         ui.log(o.name + " платит " + money(c.amount) + ".");
                         break;
                     }
                 }
             }
-            done();
+            if (!mine) nothing(n, c);
+            show(n, !p.bot || mine);
             return;
         }
         ui.log("Рынок: " + c.title + ".");
         // Each asset of this kind, of each player, gets the offer.
         List<Object[]> offers = new ArrayList<Object[]>();
         for (Player o : players) for (Asset a : o.assets) if (a.kind.equals(c.kind)) offers.add(new Object[]{o, a});
+        boolean own = false;
+        for (Object[] o : offers) if (!((Player) o[0]).bot) own = true;
+        final boolean mine = own;
         if (offers.isEmpty()) ui.log("Ни у кого нет: " + c.kind.toLowerCase() + ".");
         each(offers, new Step<Object[]>() {
             public void run(Object[] item, final Runnable next) {
@@ -639,10 +700,14 @@ public final class Game {
                     next.run();
                     return;
                 }
-                String msg = c.text + " " + money(price) + ".\n\nВаш актив: " + a.name + "\nКуплен за " + money(a.cost) + ", взнос был " + money(a.down) + ".\nДоход: " + signed(a.cf) + " в месяц."
-                        + (a.mortgage > 0 ? "\nИпотека " + money(a.mortgage) + " будет погашена." : "")
-                        + (gain >= 0 ? "\n\nНа руки: " + money(gain) + "." : "\n\nЦена ниже ипотеки: придётся доплатить банку " + money(-gain) + ".");
-                Ask q = ask("Рынок: продать?", msg, "Продать", "Оставить");
+                Ask q = ask("Рынок: " + c.title, c.text + " " + money(price) + ".", "Продать", "Оставить");
+                q.row("h", a.name, "");
+                q.row("r", "Вы купили за", money(a.cost));
+                q.row("r", "Вам предлагают", money(price));
+                q.row(price >= a.cost ? "+" : "-", price >= a.cost ? "Дороже покупки на" : "Дешевле покупки на", money(Math.abs((long) price - a.cost)));
+                if (a.mortgage > 0) q.row("-", "Из них закроется кредит", signed(-a.mortgage));
+                q.row("=", gain >= 0 ? "Вы получите на руки" : "Придётся доплатить банку", signed(gain));
+                q.row("t", a.cf >= 0 ? "Этот актив даёт " + signed(a.cf) + " в месяц. После продажи этих денег не будет." : "Этот актив забирает " + money(-a.cf) + " в месяц. После продажи этот расход исчезнет.", "");
                 q.answer = new Answer() {
                     public void done(int option, int number) {
                         if (option == 0) sellAsset(o, a, price);
@@ -653,9 +718,41 @@ public final class Game {
             }
         }, new Runnable() {
             public void run() {
-                done();
+                if (mine || p.bot) {
+                    done();
+                    return;
+                }
+                Ask n = news(c, c.mult > 0 ? c.text.replace(":", "") + "." : c.text + " " + money(c.price) + ".");
+                nothing(n, c);
+                show(n, true);
             }
         });
+    }
+
+    /** A sheet about a market card. The rows say what it means for the person. */
+    private Ask news(Card c, String text) {
+        return ask("Рынок: " + c.title, text, "Понятно");
+    }
+
+    private void nothing(Ask n, Card c) {
+        n.row("h", "Вас это не касается", "");
+        n.row("t", "Карта действует на того, у кого есть: " + c.kind.toLowerCase() + ". У вас такого нет, поэтому ничего не меняется.", "");
+        n.row("t", "«Рынок» — это новость для всех игроков сразу: покупатель хочет купить ваш актив, доход растёт или нужен ремонт.", "");
+    }
+
+    /** Shows the sheet if the person should see it, and ends the turn. */
+    private void show(Ask n, boolean seen) {
+        ui.changed();
+        if (!seen) {
+            done();
+            return;
+        }
+        n.answer = new Answer() {
+            public void done(int option, int number) {
+                Game.this.done();
+            }
+        };
+        ui.ask(n);
     }
 
     private void sellAsset(Player p, Asset a, int price) {

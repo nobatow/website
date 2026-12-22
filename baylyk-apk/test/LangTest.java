@@ -41,6 +41,7 @@ public class LangTest {
                     see(a.title);
                     see(a.message);
                     for (String o : a.options) see(o);
+                    if (a.say != null) for (int k : new int[]{0, 1, 40, 100000}) see(a.say.say(k));
                     for (String[] r : a.rows) { see(r[1]); see(r[2]); }
                     queue.add(new Runnable() { public void run() { a.answer.done(taps.nextInt(a.options.length), a.number ? taps.nextInt(Math.min(a.max, 500) + 1) : 0); } });
                 }
