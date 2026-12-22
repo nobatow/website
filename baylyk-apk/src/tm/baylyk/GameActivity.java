@@ -49,8 +49,11 @@ public class GameActivity extends Activity implements Game.Listener {
         String theme = store().getString("theme", "system");
         boolean nightSystem = (getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES;
         Ui.dark(theme.equals("dark") || (theme.equals("system") && nightSystem));
+        String lang = store().getString("lang", "");
+        L.tk = lang.equals("tk");
         buildScreen();
-        offerSavedGame();
+        if (lang.isEmpty()) chooseLanguage();
+        else offerSavedGame();
     }
 
     @Override
@@ -66,10 +69,15 @@ public class GameActivity extends Activity implements Game.Listener {
     private void toggleTheme() {
         Ui.dark(!Ui.isDark);
         store().edit().putString("theme", Ui.isDark ? "dark" : "light").apply();
+        redraw();
+    }
+
+    /** Draws the screen again with the same game, after a change of the colors or the language. */
+    private void redraw() {
         buildScreen();
         if (game != null) {
             board.setGame(game);
-            for (String l : lines) log.append((log.length() > 0 ? "\n" : "") + "• " + l);
+            for (String l : lines) log.append((log.length() > 0 ? "\n" : "") + "• " + L.t(l));
             changed();
         }
     }
@@ -90,6 +98,17 @@ public class GameActivity extends Activity implements Game.Listener {
         head.addView(title, ui.weight(1, ViewGroup.LayoutParams.WRAP_CONTENT));
         region = ui.chip("", SOFT, CARD);
         head.addView(region);
+        Button lang = ui.button(L.tk ? "RU" : "TM", GHOST);
+        lang.setTextSize(14);
+        lang.setPadding(0, 0, 0, 0);
+        lang.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                L.tk = !L.tk;
+                store().edit().putString("lang", L.tk ? "tk" : "ru").apply();
+                redraw();
+            }
+        });
+        head.addView(lang, new LinearLayout.LayoutParams(ui.dp(40), ui.dp(40)));
         Button theme = ui.button(Ui.isDark ? "☀️" : "🌙", GHOST);
         theme.setTextSize(18);
         theme.setOnClickListener(new View.OnClickListener() {
@@ -207,6 +226,25 @@ public class GameActivity extends Activity implements Game.Listener {
         store().edit().remove("game").apply();
     }
 
+    /** Asked once, on the first start; the button at the top changes it later. */
+    private void chooseLanguage() {
+        LinearLayout box = ui.column();
+        box.addView(ui.text("Dil · Язык", 20, INK, true));
+        final Dialog d = ui.sheet(box, false);
+        for (final boolean turkmen : new boolean[]{true, false}) {
+            option(box, turkmen ? "🇹🇲" : "🇷🇺", turkmen ? "Türkmençe" : "Русский", turkmen ? "Oýun türkmen dilinde" : "Игра на русском языке", new Runnable() {
+                public void run() {
+                    d.dismiss();
+                    L.tk = turkmen;
+                    store().edit().putString("lang", turkmen ? "tk" : "ru").apply();
+                    buildScreen();
+                    offerSavedGame();
+                }
+            });
+        }
+        d.show();
+    }
+
     private void offerSavedGame() {
         final List<String> oldLog = new ArrayList<String>();
         final Game saved = Save.read(store().getString("game", null), new Random(), this, oldLog);
@@ -321,7 +359,7 @@ public class GameActivity extends Activity implements Game.Listener {
         final android.widget.EditText name = ui.number(0);
         name.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         name.setText("");
-        name.setHint("например, бухгалтер");
+        name.setHint(L.t("например, бухгалтер"));
         name.setHintTextColor(MUTED);
         box.addView(name, ui.fill(4));
         box.addView(ui.text("Зарплата в месяц, до налогов (" + (Region.current.prefix + Region.current.suffix).trim() + ")", 13, MUTED, false), ui.fill(12));
@@ -355,13 +393,13 @@ public class GameActivity extends Activity implements Game.Listener {
                 int pay = read(salary);
                 ui.enable(go, pay > 0);
                 if (pay <= 0) {
-                    preview.setText("Впишите зарплату больше нуля.");
+                    preview.setText(L.t("Впишите зарплату больше нуля."));
                     return;
                 }
                 Profession j = OwnJob.make(Region.current, name.getText().toString(), pay);
                 Player probe = new Player("", false, 0, j);
-                preview.setText("Налог " + money(j.tax) + " · расходы всего " + money(probe.expenses()) + "\nПоток " + signed(probe.cashflow()) + " в месяц · сбережения " + money(j.savings)
-                        + "\nДолги: ипотека " + money(j.homeDebt) + (j.carDebt > 0 ? ", авто " + money(j.carDebt) : "") + ", " + Region.current.cardName.toLowerCase() + " " + money(j.cardDebt));
+                preview.setText(L.t("Налог " + money(j.tax) + " · расходы всего " + money(probe.expenses()) + "\nПоток " + signed(probe.cashflow()) + " в месяц · сбережения " + money(j.savings)
+                        + "\nДолги: ипотека " + money(j.homeDebt) + (j.carDebt > 0 ? ", авто " + money(j.carDebt) : "") + ", " + Region.current.cardName.toLowerCase() + " " + money(j.cardDebt)));
             }
         };
         salary.addTextChangedListener(watch);
@@ -444,7 +482,7 @@ public class GameActivity extends Activity implements Game.Listener {
     public void log(String line) {
         lines.add(line);
         if (lines.size() > 200) lines.remove(0);
-        log.append((log.length() > 0 ? "\n" : "") + "• " + line);
+        log.append((log.length() > 0 ? "\n" : "") + "• " + L.t(line));
         handler.post(new Runnable() {
             public void run() {
                 logScroll.fullScroll(View.FOCUS_DOWN);
@@ -454,12 +492,12 @@ public class GameActivity extends Activity implements Game.Listener {
 
     public void changed() {
         board.invalidate();
-        region.setText(Region.current.flag + " " + Region.current.name + (Real.on ? " · 🔥" : ""));
+        region.setText(L.t(Region.current.flag + " " + Region.current.name + (Real.on ? " · 🔥" : "")));
         Player p = game.human();
         int expenses = p.expenses(), cf = p.cashflow();
-        who.setText("Вы · " + p.job.name);
+        who.setText(L.t("Вы · " + p.job.name));
         cash.setText(money(p.cash));
-        flow.setText(signed(cf) + " / мес");
+        flow.setText(L.t(signed(cf) + " / мес"));
         flow.setTextColor(cf >= 0 ? GREEN : RED);
         flow.setBackground(ui.round(cf >= 0 ? GREEN_SOFT : RED_SOFT, 14, 0));
         int target = game.goal > 1 ? p.target : expenses;
@@ -468,21 +506,21 @@ public class GameActivity extends Activity implements Game.Listener {
         freedom.set(share, share >= 1 ? GREEN : ACCENT);
         if (game.endMonth > 0) {
             int leftMonths = Math.max(0, game.endMonth - p.months);
-            freedomText.setText("⏳ До конца игры: " + Model.period(leftMonths) + " · состояние " + money(p.worth()));
+            freedomText.setText(L.t("⏳ До конца игры: " + Model.period(leftMonths) + " · состояние " + money(p.worth())));
             freedom.set(1 - leftMonths / 120f, ACCENT);
         } else if (game.goal > 1) {
-            freedomText.setText("🎯 Цель ×" + game.goal + ": пассивный " + money(steady) + " из " + money(target) + " (" + Math.min(99, Math.round(share * 100)) + "%)");
+            freedomText.setText(L.t("🎯 Цель ×" + game.goal + ": пассивный " + money(steady) + " из " + money(target) + " (" + Math.min(99, Math.round(share * 100)) + "%)"));
         } else {
-            freedomText.setText(p.free() ? "🎉 Свобода: пассивный доход покрывает все расходы!"
+            freedomText.setText(L.t(p.free() ? "🎉 Свобода: пассивный доход покрывает все расходы!"
                     : "До свободы: пассивный " + money(steady) + " из " + money(expenses) + " (" + Math.min(99, Math.round(share * 100)) + "%)"
-                    + (steady != p.passive() ? ". Сейчас " + money(p.passive()) + ", но льготный срок по кредиту кончится" : ""));
+                    + (steady != p.passive() ? ". Сейчас " + money(p.passive()) + ", но льготный срок по кредиту кончится" : "")));
         }
 
         // One short line: each debt has its own place in the sheet behind the button, so the events keep their room.
         long owed = p.loan + (long) p.left[0] + p.left[1] + p.left[2];
         for (Asset a : p.assets) if (a.rate > 0) owed += a.mortgage;
         debtRow.setVisibility(owed > 0 ? View.VISIBLE : View.GONE);
-        debtText.setText("Долги: " + money(owed) + "\nплатежи " + money(p.loanPayments()) + " в месяц" + (p.loan > 0 ? ", из них банку " + money(p.loanPayment()) : ""));
+        debtText.setText(L.t("Долги: " + money(owed) + "\nплатежи " + money(p.loanPayments()) + " в месяц" + (p.loan > 0 ? ", из них банку " + money(p.loanPayment()) : "")));
 
         rivals.removeAllViews();
         for (Player o : game.players) {
@@ -875,7 +913,7 @@ public class GameActivity extends Activity implements Game.Listener {
                 for (int i = 0; i < rows.length; i++) {
                     DepositKind k = Region.current.deposits[i];
                     boolean ok = put >= k.min && put <= p.cash;
-                    rows[i].setText(k.name + ", " + percent(k.rate) + (put < k.min ? ": от " + money(k.min) : ": +" + money(new Deposit(k, put, 0).interest()) + " / мес"));
+                    rows[i].setText(L.t(k.name + ", " + percent(k.rate) + (put < k.min ? ": от " + money(k.min) : ": +" + money(new Deposit(k, put, 0).interest()) + " / мес")));
                     ui.enable(rows[i], ok);
                 }
             }
@@ -926,8 +964,8 @@ public class GameActivity extends Activity implements Game.Listener {
             public void afterTextChanged(android.text.Editable e) {
                 int put = Math.min(read(sum), Math.min(debt, p.cash)), now = calc.pay(debt), then = calc.pay(debt - put);
                 ui.enable(part, put > 0);
-                after.setText(put <= 0 ? "Впишите сумму (у вас " + money(p.cash) + ")."
-                        : "Внесёте " + money(put) + ": долг " + money(debt - put) + ", платёж " + money(now) + " → " + money(then) + " в месяц (поток +" + money(now - then) + ").");
+                after.setText(L.t(put <= 0 ? "Впишите сумму (у вас " + money(p.cash) + ")."
+                        : "Внесёте " + money(put) + ": долг " + money(debt - put) + ", платёж " + money(now) + " → " + money(then) + " в месяц (поток +" + money(now - then) + ")."));
             }
         };
         sum.addTextChangedListener(w);

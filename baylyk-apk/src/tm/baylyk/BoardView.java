@@ -57,7 +57,7 @@ final class BoardView extends View {
             canvas.drawRoundRect(r, dp(10), dp(10), fill);
             icon.setTextSize(cell * 0.30f);
             canvas.drawText(life ? "📅" : CELL_ICONS[type], r.centerX(), r.top + cell * 0.40f, icon);
-            String name = life ? "Жизнь" : Game.CELL_NAMES[type];
+            String name = L.t(life ? "Жизнь" : Game.CELL_NAMES[type]);
             fit(name, r.width() - dp(4), dp(10));
             canvas.drawText(name, r.centerX(), r.bottom - cell * 0.13f, text);
         }
@@ -73,17 +73,17 @@ final class BoardView extends View {
         Player p = game.current();
         t.setColor(Ui.MUTED);
         t.setTextSize(dp(13));
-        canvas.drawText(Region.current.flag + "  " + (Real.on ? "🔥 " : "") + "раунд " + game.round + " · " + Model.period(game.human() == null ? 0 : game.human().months), mx, top, t);
+        canvas.drawText(Region.current.flag + "  " + (Real.on ? "🔥 " : "") + L.t("раунд " + game.round + " · " + Model.period(game.human() == null ? 0 : game.human().months)), mx, top, t);
         t.setColor(p.color);
         t.setTextSize(dp(19));
         t.setTypeface(Typeface.DEFAULT_BOLD);
-        canvas.drawText(game.finished ? "Игра окончена" : "Ходит: " + p.name, mx, top + dp(28), t);
+        canvas.drawText(L.t(game.finished ? "Игра окончена" : "Ходит: " + p.name), mx, top + dp(28), t);
         if (game.lastDice > 0) drawDice(canvas, mx, top + dp(44), cell * 1.35f, game.lastDice);
         if (p.charity > 0 && !game.finished) {
             t.setTypeface(Typeface.DEFAULT);
             t.setTextSize(dp(12));
             t.setColor(0xFFD6488F);
-            canvas.drawText("❤️ ещё " + p.charity + " хода с 2 кубиками", mx, r.bottom - dp(14), t);
+            canvas.drawText(L.t("❤️ ещё " + p.charity + " хода с 2 кубиками"), mx, r.bottom - dp(14), t);
         }
 
         // Chips: one place for each player in the lower half of the cell.

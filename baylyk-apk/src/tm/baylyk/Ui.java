@@ -63,7 +63,7 @@ final class Ui {
 
     TextView text(String s, float sp, int color, boolean bold) {
         TextView t = new TextView(c);
-        t.setText(s);
+        t.setText(L.t(s));
         t.setTextSize(sp);
         t.setTextColor(color);
         t.setTypeface(bold ? Typeface.create("sans-serif-medium", Typeface.NORMAL) : Typeface.DEFAULT);
@@ -106,7 +106,7 @@ final class Ui {
 
     Button button(String label, int style) {
         Button b = new Button(c);
-        b.setText(label);
+        b.setText(L.t(label));
         b.setAllCaps(false);
         b.setTextSize(15);
         b.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
@@ -182,7 +182,7 @@ final class Ui {
     TextView title(String s) {
         TextView t = text(s, 13, MUTED, true);
         t.setLetterSpacing(0.06f);
-        t.setText(s.toUpperCase());
+        t.setText(L.t(s).toUpperCase());
         return t;
     }
 
