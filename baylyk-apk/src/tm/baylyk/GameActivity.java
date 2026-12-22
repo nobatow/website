@@ -174,6 +174,16 @@ public class GameActivity extends Activity implements Game.Listener {
         log = ui.text("", 13, INK, false);
         logScroll.addView(log);
         events.addView(logScroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        View.OnClickListener all = new View.OnClickListener() {
+            public void onClick(View v) {
+                LinearLayout page = ui.column();
+                page.setPadding(ui.dp(16), 0, ui.dp(16), ui.dp(24));
+                for (int i = lines.size() - 1; i >= 0; i--) page.addView(ui.text(lines.get(i), 14, INK, false), ui.fill(10));
+                ui.page("События", page).show();
+            }
+        };
+        events.setOnClickListener(all);
+        log.setOnClickListener(all);
         LinearLayout.LayoutParams ep = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1);
         ep.topMargin = ui.dp(10);
         root.addView(events, ep);
@@ -471,18 +481,11 @@ public class GameActivity extends Activity implements Game.Listener {
                     + (steady != p.passive() ? ". Сейчас " + money(p.passive()) + ", но льготный срок по кредиту кончится" : ""));
         }
 
-        StringBuilder owe = new StringBuilder();
-        if (p.loan > 0) owe.append("🏦 Кредит банка ").append(money(p.loan)).append(" (").append(money(p.loanPayment())).append("/мес)");
-        String[] short_ = {"ипотека", "авто", Region.current.cardName.toLowerCase()};
-        for (int i = 0; i < 3; i++) {
-            int d = game.debt(p, i);
-            if (d > 0) owe.append(owe.length() > 0 ? "\n" : "").append(i == 0 ? "🏠 " : i == 1 ? "🚗 " : "💳 ").append(short_[i]).append(" ").append(money(d));
-        }
-        long onAssets = 0;
-        for (Asset a : p.assets) if (a.rate > 0) onAssets += a.mortgage;
-        if (onAssets > 0) owe.append(owe.length() > 0 ? "\n" : "").append("🏘 кредиты за активы ").append(money(onAssets));
-        debtRow.setVisibility(owe.length() > 0 ? View.VISIBLE : View.GONE);
-        debtText.setText(owe);
+        // One short line: each debt has its own place in the sheet behind the button, so the events keep their room.
+        long owed = p.loan + (long) p.left[0] + p.left[1] + p.left[2];
+        for (Asset a : p.assets) if (a.rate > 0) owed += a.mortgage;
+        debtRow.setVisibility(owed > 0 ? View.VISIBLE : View.GONE);
+        debtText.setText("Долги: " + money(owed) + "\nплатежи " + money(p.loanPayments()) + " в месяц" + (p.loan > 0 ? ", из них банку " + money(p.loanPayment()) : ""));
 
         rivals.removeAllViews();
         for (Player o : game.players) {
